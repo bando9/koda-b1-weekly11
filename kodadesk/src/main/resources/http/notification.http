@@ -1,0 +1,130 @@
+### ==========================================
+### VARIABEL ENVIRONMENT
+### ==========================================
+@baseUrl = http://localhost:9099
+@simUrl = http://127.0.0.1:9098
+@adminPassword = Admin#123
+@password=Password#123
+# Ganti sesuai ID notifikasi yang ingin dites
+@notifId = 1
+
+### ==========================================
+### 1. LOGIN AKUN SEED (Simpan Token Otomatis)
+### ==========================================
+
+### Login Admin (id: 1, admin@kodadesk.local)
+# @name loginAdmin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@kodadesk.local",
+  "password": "{{adminPassword}}"
+}
+
+### Login Supervisor IT (id: 2, budi.spv@kodadesk.local)
+# @name loginSpvIt
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "budi.spv@kodadesk.local",
+  "password": "{{password}}"
+}
+
+### Login Agent Andi (id: 3, andi.agent@kodadesk.local)
+# @name loginAgentAndi
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "andi.agent@kodadesk.local",
+  "password": "{{password}}"
+}
+
+### Login Requester Rina (id: 6, rina.req@kodadesk.local)
+# @name loginReqRina
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "rina.req@kodadesk.local",
+  "password": "{{password}}"
+}
+
+### Login Requester Eko (id: 7, eko.req@kodadesk.local)
+# @name loginReqEko
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "eko.req@kodadesk.local",
+  "password": "{{password}}"
+}
+
+### Ambil token dari response (sesuaikan .accessToken / .token / .data.accessToken)
+@adminToken = {{loginAdmin.response.body.accessToken}}
+@spvItToken = {{loginSpvIt.response.body.accessToken}}
+@agentAndiToken = {{loginAgentAndi.response.body.accessToken}}
+@reqRinaToken = {{loginReqRina.response.body.accessToken}}
+@reqEkoToken = {{loginReqEko.response.body.accessToken}}
+
+
+### ==========================================
+### 2. IN-APP NOTIFICATIONS (REST API)
+### ==========================================
+
+### 2.1. Get My Notifications - Semua (Rina)
+GET {{baseUrl}}/api/notifications?unreadOnly=false&page=0&size=20
+Authorization: Bearer {{reqRinaToken}}
+
+### 2.2. Get My Notifications - Unread Only (Rina)
+GET {{baseUrl}}/api/notifications?unreadOnly=true&page=0&size=20
+Authorization: Bearer {{reqRinaToken}}
+
+### 2.3. Get Unread Count (Rina)
+GET {{baseUrl}}/api/notifications/unread-count
+Authorization: Bearer {{reqRinaToken}}
+
+### 2.4. Mark as Read - Panggilan 1 (Rina)
+PATCH {{baseUrl}}/api/notifications/{{notifId}}/read
+Authorization: Bearer {{reqRinaToken}}
+
+### 2.5. Mark as Read - Panggilan 2 (Uji Idempotent: readAt tidak boleh berubah)
+PATCH {{baseUrl}}/api/notifications/{{notifId}}/read
+Authorization: Bearer {{reqRinaToken}}
+
+### 2.6. Mark as Read - Uji Ownership (Eko mencoba baca notif milik Rina -> harus 404/403)
+PATCH {{baseUrl}}/api/notifications/{{notifId}}/read
+Authorization: Bearer {{reqEkoToken}}
+
+### 2.7. Mark All as Read (Rina)
+PATCH {{baseUrl}}/api/notifications/read-all
+Authorization: Bearer {{reqRinaToken}}
+
+### 2.8. Cek Unread Count lagi setelah Mark All as Read (harus 0)
+GET {{baseUrl}}/api/notifications/unread-count
+Authorization: Bearer {{reqRinaToken}}
+
+### 2.9. Uji Tanpa Token (harus 401 Unauthorized)
+GET {{baseUrl}}/api/notifications
+
+
+### ==========================================
+### 3. SIMULATOR EXTERNAL API (Port 9098)
+### ==========================================
+
+### 3.1. Cek Stats Simulator (pastikan server Node.js di WSL berjalan)
+GET {{simUrl}}/stats
+
+### 3.2. (Opsional) Demo Controller - Kirim langsung via NotificationClient (@Profile("dev"))
+POST {{baseUrl}}/api/notifications
+Content-Type: application/json
+
+{
+  "eventId": "EVT-TEST-001",
+  "recipientRef": "USER-6",
+  "type": "TICKET_ASSIGNED",
+  "title": "Ticket Assigned",
+  "message": "Anda ditugaskan menangani KD-0501."
+}

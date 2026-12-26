@@ -4,11 +4,13 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -25,11 +27,14 @@ import com.koda.kodadesk.category.exceptions.CategoryNotFoundException;
 import com.koda.kodadesk.category.models.Category;
 import com.koda.kodadesk.category.repositories.CategoryRepository;
 import com.koda.kodadesk.common.aspect.TrackExecutionTime;
+import com.koda.kodadesk.notification.dtos.TicketNotificationEvent;
+import com.koda.kodadesk.notification.models.NotificationType;
 import com.koda.kodadesk.supportteammember.enums.TeamMemberRole;
 import com.koda.kodadesk.supportteammember.models.SupportTeamMember;
 import com.koda.kodadesk.supportteammember.repositories.SupportTeamMemberRepository;
 import com.koda.kodadesk.ticket.dtos.CreateTicketRequest;
 import com.koda.kodadesk.ticket.dtos.TicketFilterRequest;
+import com.koda.kodadesk.ticket.dtos.TicketResponse;
 import com.koda.kodadesk.ticket.enums.TicketStatus;
 import com.koda.kodadesk.ticket.exceptions.AccessDeniedException;
 import com.koda.kodadesk.ticket.exceptions.InvalidTicketRequestException;
@@ -51,6 +56,7 @@ public class TicketService {
     private final SupportTeamMemberRepository supportTeamMemberRepository;
     private final TicketHistoryService historyService;
     private final CurrentUserProvider currentUserProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     // private final TicketProperties properties;
     // private final int MAX_PAGE_SIZE = 100;
@@ -70,7 +76,7 @@ public class TicketService {
     @TrackExecutionTime
     @Transactional
     @PreAuthorize("hasRole('REQUESTER')")
-    public Ticket create(CreateTicketRequest request, User requester) {
+    public TicketResponse create(CreateTicketRequest request, User requester) {
 
         if (!requester.getIsActive()) {
             throw new InvalidTicketRequestException("Inactive user cannot create a ticket");
@@ -107,7 +113,15 @@ public class TicketService {
                         "category", category.getCode()),
                 "Ticket created and automatically routed to " + saved.getSupportTeam().getName());
 
-        return saved;
+        publishNotification(
+                requester.getId(),
+                saved.getId(),
+                NotificationType.TICKET_CREATED,
+                "Ticket Created",
+                "Ticket" + saved.getTicketNumber() + " has been created and delegate to "
+                        + saved.getSupportTeam().getName() + " team");
+
+        return TicketResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -148,7 +162,7 @@ public class TicketService {
             throw new InvalidTicketRequestException("Ticket can only assigned to a user with role AGENT only");
         }
 
-        if (ticket.getAssignee() != null && ticket.getId().equals(agent.getId())) {
+        if (ticket.getAssignee() != null && ticket.getAssignee().getId().equals(agent.getId())) {
             throw new InvalidTicketRequestException("Ticket is already assigned to" + agent.getFullName());
         }
 
@@ -164,6 +178,13 @@ public class TicketService {
                 oldValues,
                 Map.of("assignee", agent.getUsername()),
                 "Ticket assigned to " + agent.getFullName());
+
+        publishNotification(
+                agent.getId(),
+                ticket.getId(),
+                NotificationType.TICKET_ASSIGNED,
+                "Ticket Assigned",
+                "you have been assigned to ticket " + ticket.getTicketNumber());
 
         return ticket;
     }
@@ -185,6 +206,12 @@ public class TicketService {
                 Map.of("status", oldStatus.name()),
                 Map.of("status", ticket.getStatus().name()),
                 "Agent started working on ticket");
+
+        publishNotification(
+                ticket.getRequester().getId(),
+                ticket.getId(),
+                NotificationType.TICKET_STATUS_CHANGED,
+                "Ticket in progress", "agent has started working on ticket " + ticket.getTicketNumber());
 
         return ticket;
     }
@@ -211,7 +238,12 @@ public class TicketService {
                 Map.of("status", oldStatus.name()),
                 Map.of("status", ticket.getStatus().name(), "pendingReason", normalizedReason),
                 "Ticket put on hold " + normalizedReason);
-
+        publishNotification(
+                ticket.getRequester().getId(),
+                ticket.getId(),
+                NotificationType.TICKET_STATUS_CHANGED,
+                "Ticket on Hold",
+                "Ticket " + ticket.getTicketNumber() + " is on hold " + normalizedReason);
         return ticket;
     }
 
@@ -232,6 +264,13 @@ public class TicketService {
                 Map.of("status", oldStatus.name()),
                 Map.of("status", ticket.getStatus().name()),
                 "Agent continued working on ticket");
+
+        publishNotification(
+                ticket.getRequester().getId(),
+                ticket.getId(),
+                NotificationType.TICKET_STATUS_CHANGED,
+                "Ticket resumed",
+                "Agent resumed working on ticket " + ticket.getTicketNumber());
 
         return ticket;
     }
@@ -259,6 +298,13 @@ public class TicketService {
                 Map.of("status", ticket.getStatus().name(), "resolutionSummary", normalizedSummary),
                 "Ticket resolved by agent");
 
+        publishNotification(
+                ticket.getRequester().getId(),
+                ticket.getId(),
+                NotificationType.TICKET_RESOLVED,
+                "Ticket resolved",
+                "Ticket " + ticket.getTicketNumber() + " has been resoled: " + normalizedSummary);
+
         return ticket;
     }
 
@@ -281,6 +327,15 @@ public class TicketService {
                 Map.of("status", oldStatus.name()),
                 Map.of("status", ticket.getStatus().name()),
                 "Ticket reopened by requester");
+
+        if (ticket.getAssignee() != null) {
+            publishNotification(
+                    ticket.getAssignee().getId(),
+                    ticket.getId(),
+                    NotificationType.TICKET_REOPENED,
+                    "Ticket reopened",
+                    "Ticket " + ticket.getTicketNumber() + " has been reopened by requester");
+        }
 
         return ticket;
     }
@@ -306,6 +361,15 @@ public class TicketService {
                 Map.of("status", ticket.getStatus().name()),
                 "Resolution confirmed and ticket closed by requester");
 
+        if (ticket.getAssignee().getId() != null) {
+            publishNotification(
+                    ticket.getAssignee().getId(),
+                    ticket.getId(),
+                    NotificationType.TICKET_STATUS_CHANGED,
+                    "Ticket closed",
+                    "Ticket " + ticket.getTicketNumber() + " resolution confirmed and closed");
+        }
+
         return ticket;
     }
 
@@ -322,6 +386,9 @@ public class TicketService {
                         actor.getId(),
                         TeamMemberRole.SUPERVISOR);
         boolean isOwner = ticket.isOwnedBy(actor.getId());
+        Long recipientId = isOwner
+                ? (ticket.getAssignee() != null ? ticket.getAssignee().getId() : null)
+                : ticket.getRequester().getId();
 
         if (!isAdmin && !isTeamSupervisor) {
             if (!isOwner) {
@@ -350,10 +417,37 @@ public class TicketService {
                 Map.of("status", ticket.getStatus().name(), "cancellationReason", normalizedReason),
                 "Ticket cancelled: " + normalizedReason);
 
+        publishNotification(
+                recipientId,
+                ticket.getId(),
+                NotificationType.TICKET_STATUS_CHANGED,
+                "Ticket Cancelled",
+                "Ticket " + ticket.getTicketNumber() + " was cancelled: " + normalizedReason);
+
         return ticket;
     }
 
     // *HELPER
+    private void publishNotification(
+            Long recipientId,
+            Long ticketId,
+            NotificationType type,
+            String title,
+            String message) {
+        if (recipientId == null) {
+            return;
+        }
+
+        String eventId = "EVT-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        eventPublisher.publishEvent(new TicketNotificationEvent(
+                eventId,
+                recipientId,
+                ticketId,
+                type,
+                title,
+                message));
+
+    }
 
     public void validateId(long id) {
         if (id <= 0) {

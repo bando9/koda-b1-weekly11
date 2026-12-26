@@ -4,9 +4,7 @@
 @baseUrl = http://localhost:9099
 @simUrl = http://127.0.0.1:9098
 @adminPassword = Admin#123
-@password=Password#123
-# Ganti sesuai ID notifikasi yang ingin dites
-@notifId = 1
+@password = Password#123
 
 ### ==========================================
 ### 1. LOGIN AKUN SEED (Simpan Token Otomatis)
@@ -71,54 +69,81 @@ Content-Type: application/json
 
 
 ### ==========================================
-### 2. IN-APP NOTIFICATIONS (REST API)
+### 2. TRIGGER NOTIFIKASI OTOMATIS (Via TicketService)
 ### ==========================================
 
-### 2.1. Get My Notifications - Semua (Rina)
+### 2.1. Rina membuat tiket -> otomatis memicu notifikasi TICKET_CREATED untuk Rina
+# @name createTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{reqRinaToken}}
+Content-Type: application/json
+
+{
+  "categoryId": 1,
+  "title": "Laptop tidak bisa terhubung ke WiFi kantor",
+  "description": "Sudah dicoba restart dan forget network tetap gagal.",
+  "ticketType": "INCIDENT",
+  "priority": "HIGH"
+}
+
+### Ambil ticketId & version otomatis dari response createTicket
+@ticketId = {{createTicket.response.body.id}}
+@ticketVersion = {{createTicket.response.body.version}}
+
+
+### ==========================================
+### 3. IN-APP NOTIFICATIONS (REST API)
+### ==========================================
+
+### 3.1. Get My Notifications - Semua (Rina) -> simpan id notifikasi pertama
+# @name getRinaNotifications
 GET {{baseUrl}}/api/notifications?unreadOnly=false&page=0&size=20
 Authorization: Bearer {{reqRinaToken}}
 
-### 2.2. Get My Notifications - Unread Only (Rina)
+### Ambil notifId otomatis dari hasil 3.1 (fallback ke 1 jika belum ada)
+@notifId = {{getRinaNotifications.response.body.content[0].id}}
+
+### 3.2. Get My Notifications - Unread Only (Rina)
 GET {{baseUrl}}/api/notifications?unreadOnly=true&page=0&size=20
 Authorization: Bearer {{reqRinaToken}}
 
-### 2.3. Get Unread Count (Rina)
+### 3.3. Get Unread Count (Rina) -> harus >= 1
 GET {{baseUrl}}/api/notifications/unread-count
 Authorization: Bearer {{reqRinaToken}}
 
-### 2.4. Mark as Read - Panggilan 1 (Rina)
+### 3.4. Mark as Read - Panggilan 1 (Rina)
 PATCH {{baseUrl}}/api/notifications/{{notifId}}/read
 Authorization: Bearer {{reqRinaToken}}
 
-### 2.5. Mark as Read - Panggilan 2 (Uji Idempotent: readAt tidak boleh berubah)
+### 3.5. Mark as Read - Panggilan 2 (Uji Idempotent: readAt tidak boleh berubah)
 PATCH {{baseUrl}}/api/notifications/{{notifId}}/read
 Authorization: Bearer {{reqRinaToken}}
 
-### 2.6. Mark as Read - Uji Ownership (Eko mencoba baca notif milik Rina -> harus 404/403)
+### 3.6. Mark as Read - Uji Ownership (Eko mencoba baca notif milik Rina -> harus 404/403)
 PATCH {{baseUrl}}/api/notifications/{{notifId}}/read
 Authorization: Bearer {{reqEkoToken}}
 
-### 2.7. Mark All as Read (Rina)
+### 3.7. Mark All as Read (Rina)
 PATCH {{baseUrl}}/api/notifications/read-all
 Authorization: Bearer {{reqRinaToken}}
 
-### 2.8. Cek Unread Count lagi setelah Mark All as Read (harus 0)
+### 3.8. Cek Unread Count lagi setelah Mark All as Read -> harus 0
 GET {{baseUrl}}/api/notifications/unread-count
 Authorization: Bearer {{reqRinaToken}}
 
-### 2.9. Uji Tanpa Token (harus 401 Unauthorized)
+### 3.9. Uji Tanpa Token -> harus 401 Unauthorized
 GET {{baseUrl}}/api/notifications
 
 
 ### ==========================================
-### 3. SIMULATOR EXTERNAL API (Port 9098)
+### 4. SIMULATOR EXTERNAL API (Port 9098)
 ### ==========================================
 
-### 3.1. Cek Stats Simulator (pastikan server Node.js di WSL berjalan)
+### 4.1. Cek Stats Simulator (pastikan server Node.js di WSL berjalan)
 GET {{simUrl}}/stats
 
-### 3.2. (Opsional) Demo Controller - Kirim langsung via NotificationClient (@Profile("dev"))
-POST {{baseUrl}}/api/notifications
+### 4.2. (Opsional) Demo Controller - Kirim langsung via NotificationClient (@Profile("dev"))
+POST {{baseUrl}}/api/v1/demo/notifications
 Content-Type: application/json
 
 {

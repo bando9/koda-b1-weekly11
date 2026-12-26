@@ -1,0 +1,136 @@
+### ==========================================
+### 1. VARIABEL & LOGIN
+### ==========================================
+@baseUrl = http://localhost:9099
+@simUrl = http://127.0.0.1:9098
+@adminPassword = Admin#123
+@password = Password#123
+
+### Login SPV IT (id: 2)
+# @name loginSpvIt
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "budi.spv@kodadesk.local", "password": "{{password}}" }
+
+### Login Agent Andi (id: 3)
+# @name loginAgentAndi
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "andi.agent@kodadesk.local", "password": "{{password}}" }
+
+### Login Requester Rina (id: 6)
+# @name loginReqRina
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "rina.req@kodadesk.local", "password": "{{password}}" }
+
+### Ambil token
+@spvItToken = {{loginSpvIt.response.body.accessToken}}
+@agentAndiToken = {{loginAgentAndi.response.body.accessToken}}
+@reqRinaToken = {{loginReqRina.response.body.accessToken}}
+
+
+### ==========================================
+### 2. ALUR SIKLUS HIDUP TIKET (Uji Poin 10)
+### ==========================================
+
+### 2.1. CREATE (Rina -> notif TICKET_CREATED untuk Rina)
+# @name createTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{reqRinaToken}}
+Content-Type: application/json
+
+{
+  "categoryId": 1,
+  "title": "Test E2E Notifikasi",
+  "description": "Pengujian event notification seluruh lifecycle tiket.",
+  "ticketType": "INCIDENT",
+  "priority": "HIGH"
+}
+
+### ambil data
+@ticketId = {{createTicket.response.body.id}}
+@v0 = {{createTicket.response.body.version}}
+
+### 2.2. ASSIGN (SPV -> notif TICKET_ASSIGNED untuk Andi)
+# @name assignTicket
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/assign
+Authorization: Bearer {{spvItToken}}
+Content-Type: application/json
+
+{ "agentUserId": 3, "version": {{v0}} }
+
+### ambil versi
+@v1 = {{assignTicket.response.body.version}}
+
+### 2.3. START WORKING (Andi -> notif untuk Rina)
+# @name startTicket
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/start
+Authorization: Bearer {{agentAndiToken}}
+Content-Type: application/json
+
+{ "version": {{v1}} }
+
+### ambil versi
+@v2 = {{startTicket.response.body.version}}
+
+### 2.4. HOLD (Andi -> notif untuk Rina)
+# @name holdTicket
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/hold
+Authorization: Bearer {{agentAndiToken}}
+Content-Type: application/json
+
+{ "reason": "Menunggu konfirmasi user", "version": {{v2}} }
+
+### ambil versi
+
+@v3 = {{holdTicket.response.body.version}}
+
+### 2.5. CONTINUE (Andi -> notif untuk Rina)
+# @name continueTicket
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/continue
+Authorization: Bearer {{agentAndiToken}}
+Content-Type: application/json
+
+{ "version": {{v3}} }
+
+### ambil versi
+@v4 = {{continueTicket.response.body.version}}
+
+### 2.6. RESOLVE (Andi -> notif TICKET_RESOLVED untuk Rina)
+# @name resolveTicket
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/resolve
+Authorization: Bearer {{agentAndiToken}}
+Content-Type: application/json
+
+{ "resolutionSummary": "Sudah diperbaiki dan normal kembali", "version": {{v4}} }
+
+### ambil versi
+@v5 = {{resolveTicket.response.body.version}}
+
+### 2.7. REOPEN (Rina -> notif TICKET_REOPENED untuk Andi)
+# @name reopenTicket
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/reopen
+Authorization: Bearer {{reqRinaToken}}
+Content-Type: application/json
+
+{ "version": {{v5}} }
+
+
+### ==========================================
+### 3. VERIFIKASI HASIL (Uji Poin 11)
+### ==========================================
+
+### 3.1. Cek notif Rina (harus ada: CREATED, START, HOLD, CONTINUE, RESOLVED)
+GET {{baseUrl}}/api/notifications?page=0&size=20
+Authorization: Bearer {{reqRinaToken}}
+
+### 3.2. Cek notif Andi (harus ada: ASSIGNED, REOPENED)
+GET {{baseUrl}}/api/notifications?page=0&size=20
+Authorization: Bearer {{agentAndiToken}}
+
+### 3.3. Cek Stats Simulator Node.js di WSL (pastikan posts & jobs = 7)
+GET {{simUrl}}/stats

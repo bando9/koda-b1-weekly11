@@ -103,14 +103,14 @@ public class TicketController {
     public ResponseEntity<TicketResponse> create(
             @Valid @RequestBody CreateTicketRequest request) {
         User requester = currentUserProvider.requireRole(RoleCode.REQUESTER);
-        Ticket ticket = ticketService.create(request, requester);
+        var response = ticketService.create(request, requester);
 
         URI location = UriComponentsBuilder
                 .fromPath("/api/tickets/{id}")
-                .buildAndExpand(ticket.getId())
+                .buildAndExpand(response.id())
                 .toUri();
 
-        return ResponseEntity.created(location).body(TicketResponse.from(ticket));
+        return ResponseEntity.created(location).body(response);
     }
 
     // assign

@@ -11,6 +11,7 @@ select * from ticket_comments;
 select * from roles;
 select * from user_roles;
 select * from users;
+select * from notifications;
 
 UPDATE user_roles 
 SET role_id = 4

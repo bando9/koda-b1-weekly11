@@ -1,12 +1,4 @@
-## Revisi
-
-1. bug assign
-2. penambahan scenario
-3. integration test menggunakan autowired
-4. komentar (comment)
-5.
-
-# KodaDesk — IT Helpdesk & Ticket Management System (Weekly 10)
+# KodaDesk — IT Helpdesk & Ticket Management System
 
 Backend REST API untuk sistem manajemen tiket IT Helpdesk berbasis **Java Spring Boot 3**, **PostgreSQL**, **Flyway**, **Spring Security (JWT + Argon2)**, dan **Spring Data JPA**. Proyek ini merupakan evolusi dari implementasi _in-memory_ (Weekly 9) menuju arsitektur basis data produksi dengan kontrol akses berbasis peran (RBAC), _transaction management_, _optimistic locking_, dan pengujian otomatis berlapis.
 
@@ -156,3 +148,9 @@ mvn test -Dtest=TicketServiceUnitTest#createShouldAutoRouteSupportTeamFromCatego
 # 9. Entity Diagram
 
 ![erd-kodadesk](images/erd-kodadesk.png)
+
+# 10. Uji test
+
+## 1. Success application publisher (eventId)
+
+![event-notif](images/event-notif.png)

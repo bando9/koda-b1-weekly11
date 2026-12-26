@@ -1,12 +1,17 @@
 package com.koda.kodadesk.ticket.comments.services;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.koda.kodadesk.auth.enums.RoleCode;
 import com.koda.kodadesk.auth.models.User;
+import com.koda.kodadesk.notification.dtos.TicketNotificationEvent;
+import com.koda.kodadesk.notification.models.NotificationType;
 import com.koda.kodadesk.ticket.comments.dtos.CreateCommentRequest;
 import com.koda.kodadesk.ticket.comments.dtos.TicketCommentResponse;
 import com.koda.kodadesk.ticket.comments.models.TicketComment;
@@ -22,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 public class TicketCommentService {
     private final TicketQueryService ticketQueryService;
     private final TicketCommentRepository commentRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public List<TicketCommentResponse> findByTicketId(
@@ -52,6 +58,23 @@ public class TicketCommentService {
                 request.isInternal());
 
         TicketComment saved = commentRepository.save(comment);
+
+        if (!request.isInternal()) {
+            Long recipientId = currentUser.getId().equals(ticket.getRequester().getId())
+                    ? (ticket.getAssignee() != null ? ticket.getAssignee().getId() : null)
+                    : ticket.getRequester().getId();
+
+            if (recipientId != null) {
+                var eventId = "EVT-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+                eventPublisher.publishEvent(new TicketNotificationEvent(
+                        eventId,
+                        recipientId,
+                        ticket.getId(),
+                        NotificationType.NEW_PUBLIC_REPLY,
+                        "New public reply",
+                        currentUser.getFullName() + " replied to ticket " + ticket.getTicketNumber()));
+            }
+        }
         return TicketCommentResponse.from(saved);
     }
 

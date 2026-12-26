@@ -143,11 +143,12 @@ GET {{baseUrl}}/api/notifications
 GET {{simUrl}}/stats
 
 ### 4.2. (Opsional) Demo Controller - Kirim langsung via NotificationClient (@Profile("dev"))
-POST {{baseUrl}}/api/v1/demo/notifications
+POST {{baseUrl}}/api/demo/notifications
 Content-Type: application/json
+Authorization: Bearer {{reqRinaToken}}
 
 {
-  "eventId": "EVT-TEST-001",
+  "eventId": "EVT-524CB6D3468E4000A088BC16DACE4552",
   "recipientRef": "USER-6",
   "type": "TICKET_ASSIGNED",
   "title": "Ticket Assigned",

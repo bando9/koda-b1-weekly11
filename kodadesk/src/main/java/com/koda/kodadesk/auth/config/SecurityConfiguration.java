@@ -103,7 +103,11 @@ public class SecurityConfiguration {
                                                 .hasRole("ADMIN")
                                                 // users
                                                 .requestMatchers("/api/users/**").hasRole("ADMIN")
+                                                // notifications
                                                 .requestMatchers("/api/notifications/**").authenticated()
+                                                // demo
+                                                .requestMatchers(HttpMethod.POST, "/api/demo/notifications")
+                                                .hasRole("REQUESTER")
                                                 .anyRequest().denyAll())
                                 .exceptionHandling(errors -> errors
                                                 .authenticationEntryPoint(new BearerTokenAuthenticationEntryPoint()))

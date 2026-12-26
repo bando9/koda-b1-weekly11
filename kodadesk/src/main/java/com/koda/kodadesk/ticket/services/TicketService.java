@@ -438,7 +438,7 @@ public class TicketService {
             return;
         }
 
-        String eventId = "EVT-" + UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        var eventId = "EVT-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
         eventPublisher.publishEvent(new TicketNotificationEvent(
                 eventId,
                 recipientId,

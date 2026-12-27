@@ -61,10 +61,15 @@ public class Category {
         @Column(name = "updated_at", nullable = false)
         private Instant updatedAt;
 
-        public Category(SupportTeam supportTeam, String code, String name, String description) {
+        @Column(name = "requires_approval", nullable = false)
+        private boolean requiresApproval = false;
+
+        public Category(SupportTeam supportTeam, String code, String name, String description,
+                        boolean requiresApproval) {
                 this.code = code;
-                updateDetails(supportTeam, name, description);
+                updateDetails(supportTeam, name, description, requiresApproval);
                 this.isActive = true;
+
         }
 
         @PrePersist
@@ -79,10 +84,11 @@ public class Category {
                 this.updatedAt = Instant.now();
         }
 
-        public void updateDetails(SupportTeam supportTeam, String name, String description) {
+        public void updateDetails(SupportTeam supportTeam, String name, String description, boolean requiresApproval) {
                 this.supportTeam = Objects.requireNonNull(supportTeam, "Support team is required");
                 this.name = name;
                 this.description = description;
+                this.requiresApproval = requiresApproval;
         }
 
         public void activate() {

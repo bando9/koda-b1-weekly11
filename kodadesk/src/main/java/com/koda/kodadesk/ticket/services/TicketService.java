@@ -1,5 +1,6 @@
 package com.koda.kodadesk.ticket.services;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -35,6 +36,9 @@ import com.koda.kodadesk.notification.models.NotificationType;
 import com.koda.kodadesk.supportteammember.enums.TeamMemberRole;
 import com.koda.kodadesk.supportteammember.models.SupportTeamMember;
 import com.koda.kodadesk.supportteammember.repositories.SupportTeamMemberRepository;
+import com.koda.kodadesk.ticket.approval.models.ApprovalStatus;
+import com.koda.kodadesk.ticket.approval.models.TicketApproval;
+import com.koda.kodadesk.ticket.approval.repositories.TicketApprovalRepository;
 import com.koda.kodadesk.ticket.dtos.CreateTicketRequest;
 import com.koda.kodadesk.ticket.dtos.TicketFilterRequest;
 import com.koda.kodadesk.ticket.dtos.TicketResponse;
@@ -61,6 +65,7 @@ public class TicketService {
     private final CurrentUserProvider currentUserProvider;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditLogService auditLogService;
+    private final TicketApprovalRepository approvalRepository;
 
     // private final TicketProperties properties;
     // private final int MAX_PAGE_SIZE = 100;
@@ -105,6 +110,13 @@ public class TicketService {
                 request.priority());
 
         Ticket saved = ticketRepository.saveAndFlush(ticket);
+
+        if (category.isRequiresApproval()) {
+            approvalRepository.save(new TicketApproval(
+                    saved.getId(),
+                    requester.getId(),
+                    Instant.now()));
+        }
 
         historyService.recordHistory(
                 saved,
@@ -209,6 +221,18 @@ public class TicketService {
     public Ticket startWorking(long id, Long expectedVersion, User agent) {
         Ticket ticket = getManagedTicketForUpdate(id, expectedVersion);
         validateAssignedAgent(ticket, agent);
+
+        if (ticket.getCategory().isRequiresApproval()) {
+            TicketApproval approval = approvalRepository.findByTicketId(ticket.getId())
+                    .orElseThrow(() -> new InvalidTicketRequestException(
+                            "Ticket requires approval before it can be processed"));
+
+            if (approval.getStatus() != ApprovalStatus.APPROVED) {
+                throw new InvalidTicketRequestException(
+                        "Ticket cannot move to IN_PROGRESS until approval is APPROVED. Current status: "
+                                + approval.getStatus());
+            }
+        }
 
         TicketStatus oldStatus = ticket.getStatus();
         ticket.startWorking();

@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.validation.FieldError;
@@ -30,7 +31,6 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import com.koda.kodadesk.category.exceptions.CategoryNotFoundException;
 import com.koda.kodadesk.common.filter.CorrelationIdFilter;
 import com.koda.kodadesk.storage.exceptions.AttachmentException;
-import com.koda.kodadesk.ticket.exceptions.AccessDeniedException;
 import com.koda.kodadesk.ticket.exceptions.InvalidTicketRequestException;
 import com.koda.kodadesk.ticket.exceptions.ResourceNotFoundException;
 import com.koda.kodadesk.ticket.exceptions.TicketRuleViolationException;
@@ -119,12 +119,13 @@ public class GlobalExceptionHandler {
         public ResponseEntity<ProblemDetail> handleAccessDenied(
                         AccessDeniedException ex,
                         HttpServletRequest request) {
-                return build(
+                ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                                 HttpStatus.FORBIDDEN,
-                                "Forbidden",
-                                ex.getMessage() != null ? ex.getMessage()
-                                                : "You do not have permission to perform this action.",
-                                request);
+                                ex.getMessage() != null ? ex.getMessage() : "Access denied.");
+                problem.setTitle("Forbidden");
+                problem.setInstance(URI.create(request.getRequestURI()));
+                problem.setProperty("timestamp", Instant.now());
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).body(problem);
         }
 
         @ExceptionHandler({ BadCredentialsException.class, InsufficientAuthenticationException.class })

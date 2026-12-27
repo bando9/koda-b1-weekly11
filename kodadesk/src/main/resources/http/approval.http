@@ -1,0 +1,204 @@
+@baseUrl = http://localhost:9099
+
+### ==========================================
+### 1. LOGIN (Simpan Token Masing-Masing Role)
+### ==========================================
+
+### Login Admin (id: 1)
+# @name loginAdmin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@kodadesk.local",
+  "password": "Admin#123"
+}
+
+###
+@adminToken = {{loginAdmin.response.body.accessToken}}
+
+### Login Supervisor IT - Budi Santoso (id: 2)
+# @name loginSpvIt
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "budi.spv@kodadesk.local",
+  "password": "Password#123"
+}
+
+###
+@spvItToken = {{loginSpvIt.response.body.accessToken}}
+
+### Login Agent Andi Pratama (id: 3)
+# @name loginAgentAndi
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "andi.agent@kodadesk.local",
+  "password": "Password#123"
+}
+
+###
+@agentAndiToken = {{loginAgentAndi.response.body.accessToken}}
+
+### Login Supervisor Infra - Dimas Saputra (id: 5) — untuk tes beda support team
+# @name loginSpvInfra
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "dimas.spv@kodadesk.local",
+  "password": "Password#123"
+}
+
+###
+@spvInfraToken = {{loginSpvInfra.response.body.accessToken}}
+
+### Login Requester Rina Wijaya (id: 6)
+# @name loginReqRina
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "rina.req@kodadesk.local",
+  "password": "Password#123"
+}
+
+###
+@reqRinaToken = {{loginReqRina.response.body.accessToken}}
+
+
+### ==========================================
+### 2. SETUP: Buat Category dengan requiresApproval = true
+### ==========================================
+
+### Create Category (ADMIN) — pastikan supportTeamId: 1 milik tim spv.it (Budi)
+# @name createCategory
+POST {{baseUrl}}/api/categories
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "supportTeamId": 1,
+  "code": "ACCESS_REQST",
+  "name": "Production Access Request",
+  "description": "Requires supervisor approval before processing",
+  "requiresApproval": true
+}
+
+###
+@categoryId = {{createCategory.response.body.id}}
+
+
+### ==========================================
+### 3. BUAT TICKET (Status Ticket: OPEN, Approval: PENDING)
+### ==========================================
+
+### Create Ticket (REQUESTER: Rina)
+# @name createTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{reqRinaToken}}
+Content-Type: application/json
+
+{
+  "categoryId": {{categoryId}},
+  "title": "Request akses read-only database produksi",
+  "description": "Dibutuhkan untuk investigasi data laporan bulanan",
+  "ticketType": "SERVICE_REQUEST",
+  "priority": "HIGH"
+}
+
+###
+@ticketId = {{createTicket.response.body.id}}
+@ticketVersion = {{createTicket.response.body.version}}
+
+
+### ==========================================
+### 4. CEK APPROVAL STATUS & GUARD SEBELUM APPROVED
+### ==========================================
+
+### Get Approval Status (Harus PENDING, ticketStatus OPEN)
+GET {{baseUrl}}/api/tickets/{{ticketId}}/approval
+Authorization: Bearer {{reqRinaToken}}
+
+### Assign Ticket ke Agent Andi (id: 3) oleh SPV IT (Budi)
+# @name assignTicket
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/assign
+Authorization: Bearer {{spvItToken}}
+Content-Type: application/json
+
+{
+  "agentUserId": 3,
+  "version": {{ticketVersion}}
+}
+
+###
+@afterAssignVersion = {{assignTicket.response.body.version}}
+
+### Coba Start Working SEBELUM Approved oleh Agent Andi (Harus GAGAL)
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/start
+Authorization: Bearer {{agentAndiToken}}
+Content-Type: application/json
+
+{
+  "version": {{afterAssignVersion}}
+}
+
+
+### ==========================================
+### 5. VALIDASI NEGATIVE CASE APPROVAL
+### ==========================================
+
+### Coba Approve sebagai SPV Infra (Dimas) — beda team (Harus GAGAL 403 Forbidden)
+POST {{baseUrl}}/api/tickets/{{ticketId}}/approval/approve
+Authorization: Bearer {{spvInfraToken}}
+
+### Coba Reject TANPA Reason oleh SPV IT (Budi) (Harus GAGAL 400 Bad Request)
+POST {{baseUrl}}/api/tickets/{{ticketId}}/approval/reject
+Authorization: Bearer {{spvItToken}}
+Content-Type: application/json
+
+{
+  "reason": ""
+}
+
+### Coba Approve sebagai Requester sendiri (Rina) (Harus GAGAL 403 Forbidden)
+POST {{baseUrl}}/api/tickets/{{ticketId}}/approval/approve
+Authorization: Bearer {{reqRinaToken}}
+
+
+### ==========================================
+### 6. HAPPY PATH: APPROVE & LANJUTKAN TICKET
+### ==========================================
+
+### Approve Ticket oleh SPV IT (Budi)
+POST {{baseUrl}}/api/tickets/{{ticketId}}/approval/approve
+Authorization: Bearer {{spvItToken}}
+
+### Coba Approve Ulang oleh SPV IT (Budi) (Harus GAGAL - sudah tidak PENDING)
+POST {{baseUrl}}/api/tickets/{{ticketId}}/approval/approve
+Authorization: Bearer {{spvItToken}}
+
+### Start Working SETELAH Approved oleh Agent Andi (Harus BERHASIL -> IN_PROGRESS)
+PATCH {{baseUrl}}/api/tickets/{{ticketId}}/start
+Authorization: Bearer {{agentAndiToken}}
+Content-Type: application/json
+
+{
+  "version": {{afterAssignVersion}}
+}
+
+
+### ==========================================
+### 7. VERIFIKASI AUDIT LOGS & NOTIFICATIONS
+### ==========================================
+
+### Cek Audit Logs untuk APPROVAL_APPROVED (ADMIN)
+GET {{baseUrl}}/api/audit-logs?action=APPROVAL_APPROVED&entityType=TICKET_APPROVAL&page=0&size=20&sortBy=createdAt&direction=DESC
+Authorization: Bearer {{adminToken}}
+
+### Cek Notifikasi Requester Rina (Harus ada APPROVAL_APPROVED)
+GET {{baseUrl}}/api/notifications
+Authorization: Bearer {{reqRinaToken}}

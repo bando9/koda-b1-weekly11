@@ -54,7 +54,7 @@ public class AuditLogService {
             throw new InvalidAuditLogRequestException("page size must between 10 and " + properties.maxPageSize());
         }
 
-        if (sortBy == null || SORTABLE_FIELDS.contains(sortBy)) {
+        if (sortBy == null || !SORTABLE_FIELDS.contains(sortBy)) {
             throw new InvalidAuditLogRequestException("Unsupported sorting field");
         }
 
@@ -87,7 +87,7 @@ public class AuditLogService {
             int size,
             String sortBy,
             Sort.Direction direction) {
-        if (actorId < 0) {
+        if (actorId != null && actorId < 0) {
             throw new InvalidAuditLogRequestException("actor ID cannot be negative");
         }
 

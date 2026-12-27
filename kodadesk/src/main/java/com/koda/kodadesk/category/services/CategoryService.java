@@ -66,7 +66,8 @@ public class CategoryService {
                 supportTeam,
                 normalizedCode,
                 normalizedName,
-                normalizedDesc);
+                normalizedDesc,
+                request.requiresApproval());
 
         Category saved = categoryRepository.save(category);
 
@@ -96,7 +97,7 @@ public class CategoryService {
         category.updateDetails(
                 supportTeam,
                 normalizedString(request.name()),
-                normalizedString(request.description()));
+                normalizedString(request.description()), request.requiresApproval());
 
         auditLogService.record(
                 currentUserProvider.getCurrentUser().getId(),

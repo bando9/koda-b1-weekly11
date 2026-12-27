@@ -81,6 +81,9 @@ public class SecurityConfiguration {
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/tickets/{ticketId:[0-9]+}/attachments")
                                                 .hasAnyRole("REQUESTER", "AGENT", "SUPERVISOR", "ADMIN")
+                                                // approval
+                                                .requestMatchers("/api/tickets/{ticketId}/approval/**")
+                                                .authenticated()
                                                 // Category
                                                 .requestMatchers(HttpMethod.GET, "/api/categories/**").hasRole("ADMIN")
                                                 .requestMatchers(HttpMethod.POST, "/api/categories").hasRole("ADMIN")

@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -159,6 +160,17 @@ public class GlobalExceptionHandler {
                         RuntimeException ex,
                         HttpServletRequest request) {
                 return build(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage(), request);
+        }
+
+        @ExceptionHandler(HttpMessageNotReadableException.class)
+        public ResponseEntity<ProblemDetail> handleUnreadableMessage(
+                        HttpMessageNotReadableException ex,
+                        HttpServletRequest request) {
+                return build(
+                                HttpStatus.BAD_REQUEST,
+                                "Bad Request",
+                                "Malformed JSON request or invalid field value.",
+                                request);
         }
 
         @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -10,6 +10,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.koda.kodadesk.auditlog.config.AuditLogProperties;
@@ -118,11 +119,29 @@ public class AuditLogService {
         return PageResponse.from(result.map(AuditLogResponse::from));
     }
 
+    @Transactional(propagation = Propagation.REQUIRED)
     public void record(
             Long actorId,
             AuditAction action,
             AuditEntityType entityType,
             String entityId) {
+
+        String correlationId = MDC.get(CORRELATION_ID_KEY);
+        auditLogRepository.save(new AuditLog(
+                actorId,
+                action,
+                entityType,
+                entityId,
+                correlationId));
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordIndependently(
+            Long actorId,
+            AuditAction action,
+            AuditEntityType entityType,
+            String entityId) {
+
         String correlationId = MDC.get(CORRELATION_ID_KEY);
 
         auditLogRepository.save(new AuditLog(
@@ -132,4 +151,5 @@ public class AuditLogService {
                 entityId,
                 correlationId));
     }
+
 }

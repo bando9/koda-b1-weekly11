@@ -7,6 +7,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.koda.kodadesk.auditlog.models.AuditAction;
+import com.koda.kodadesk.auditlog.models.AuditEntityType;
+import com.koda.kodadesk.auditlog.services.AuditLogService;
+import com.koda.kodadesk.auth.security.CurrentUserProvider;
 import com.koda.kodadesk.ticket.dtos.TicketFilterRequest;
 import com.koda.kodadesk.ticket.models.Ticket;
 import com.koda.kodadesk.ticket.services.TicketService;
@@ -18,6 +22,8 @@ import lombok.RequiredArgsConstructor;
 public class TicketExportService {
 
     private final TicketService ticketService;
+    private final AuditLogService auditLogService;
+    private final CurrentUserProvider currentUserProvider;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public byte[] exportTicketsCsv(TicketFilterRequest filter) {
@@ -41,6 +47,12 @@ public class TicketExportService {
                     .append(escapeCsv(t.getResolvedAt() != null ? t.getResolvedAt().toString() : ""))
                     .append('\n');
         }
+
+        auditLogService.recordIndependently(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.REPORT_EXPORT_REQUESTED,
+                AuditEntityType.REPORT,
+                "TICKET_CSV");
 
         return sb.toString().getBytes(StandardCharsets.UTF_8);
     }

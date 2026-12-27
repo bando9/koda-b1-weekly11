@@ -7,6 +7,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.koda.kodadesk.auditlog.models.AuditAction;
+import com.koda.kodadesk.auditlog.models.AuditEntityType;
+import com.koda.kodadesk.auditlog.services.AuditLogService;
+import com.koda.kodadesk.auth.security.CurrentUserProvider;
 import com.koda.kodadesk.category.dtos.CategoryRequest;
 import com.koda.kodadesk.category.exceptions.CategoryNotFoundException;
 import com.koda.kodadesk.category.models.Category;
@@ -23,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 public class CategoryService {
     private final CategoryRepository categoryRepository;
     private final SupportTeamRepository supportTeamRepository;
+    private final AuditLogService auditLogService;
+    private final CurrentUserProvider currentUserProvider;
 
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional(readOnly = true)
@@ -62,7 +68,15 @@ public class CategoryService {
                 normalizedName,
                 normalizedDesc);
 
-        return categoryRepository.save(category);
+        Category saved = categoryRepository.save(category);
+
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.CATEGORY_CREATED,
+                AuditEntityType.CATEGORY,
+                String.valueOf(saved.getId()));
+
+        return saved;
     }
 
     @Transactional
@@ -79,11 +93,16 @@ public class CategoryService {
             throw new IllegalStateException("Cannot assign category to an inactive support team");
         }
 
-        // Dirty Checking otomatis meng-update ke DB saat transaksi commit
         category.updateDetails(
                 supportTeam,
                 normalizedString(request.name()),
                 normalizedString(request.description()));
+
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.CATEGORY_UPDATED,
+                AuditEntityType.CATEGORY,
+                String.valueOf(category.getId()));
 
         return category;
     }
@@ -100,7 +119,6 @@ public class CategoryService {
                     return true;
                 }).orElse(false);
 
-        // return categoryRepository.deleteById(id);
     }
 
     // *Helper

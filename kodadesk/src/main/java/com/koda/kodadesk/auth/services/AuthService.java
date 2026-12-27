@@ -3,9 +3,13 @@ package com.koda.kodadesk.auth.services;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.koda.kodadesk.auditlog.models.AuditAction;
+import com.koda.kodadesk.auditlog.models.AuditEntityType;
+import com.koda.kodadesk.auditlog.services.AuditLogService;
 import com.koda.kodadesk.auth.dtos.LoginRequest;
 import com.koda.kodadesk.auth.dtos.RegisterRequest;
 import com.koda.kodadesk.auth.dtos.TokenResponse;
@@ -18,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AuthService {
 
+    private final AuditLogService auditLogService;
     private final PasswordEncoder passwordEncoder;
     private final AccountService accountService;
     private final AuthenticationManager manager;
@@ -29,10 +34,30 @@ public class AuthService {
     }
 
     public TokenResponse login(LoginRequest request) {
-        UsernamePasswordAuthenticationToken attempt = UsernamePasswordAuthenticationToken
-                .unauthenticated(request.email(), request.password());
-        Authentication result = manager.authenticate(attempt);
-        KodaDeskPrincipal principal = (KodaDeskPrincipal) result.getPrincipal();
+        Authentication auth;
+
+        try {
+            UsernamePasswordAuthenticationToken attempt = UsernamePasswordAuthenticationToken
+                    .unauthenticated(request.email(), request.password());
+            auth = manager.authenticate(attempt);
+
+        } catch (AuthenticationException ex) {
+            auditLogService.recordIndependently(
+                    null,
+                    AuditAction.LOGIN_FAILED,
+                    AuditEntityType.USER,
+                    null);
+
+            throw ex;
+        }
+        KodaDeskPrincipal principal = (KodaDeskPrincipal) auth.getPrincipal();
+
+        auditLogService.record(
+                principal.getUserId(),
+                AuditAction.LOGIN_SUCCESS,
+                AuditEntityType.USER,
+                String.valueOf(principal.getUserId()));
+
         return tokenService.issue(principal);
     }
 }

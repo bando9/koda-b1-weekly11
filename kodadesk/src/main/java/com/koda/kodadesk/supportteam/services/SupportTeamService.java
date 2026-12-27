@@ -7,6 +7,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.koda.kodadesk.auditlog.models.AuditAction;
+import com.koda.kodadesk.auditlog.models.AuditEntityType;
+import com.koda.kodadesk.auditlog.services.AuditLogService;
+import com.koda.kodadesk.auth.security.CurrentUserProvider;
 import com.koda.kodadesk.supportteam.dtos.SupportTeamRequest;
 import com.koda.kodadesk.supportteam.dtos.SupportTeamResponse;
 import com.koda.kodadesk.supportteam.dtos.UpdateSupportTeamRequest;
@@ -20,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SupportTeamService {
     private final SupportTeamRepository supportTeamRepository;
+    private final AuditLogService auditLogService;
+    private final CurrentUserProvider currentUserProvider;
 
     @Transactional(readOnly = true)
     public List<SupportTeamResponse> findAll(boolean activeOnly) {
@@ -52,6 +58,13 @@ public class SupportTeamService {
 
         var newSupportTeam = new SupportTeam(code, name, description);
         SupportTeam saved = supportTeamRepository.save(newSupportTeam);
+
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.SUPPORT_TEAM_CHANGED,
+                AuditEntityType.SUPPORT_TEAM,
+                String.valueOf(saved.getId()));
+
         return SupportTeamResponse.from(saved);
     }
 
@@ -67,6 +80,13 @@ public class SupportTeamService {
         }
 
         team.updateDetails(name, description);
+
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.SUPPORT_TEAM_CHANGED,
+                AuditEntityType.SUPPORT_TEAM,
+                String.valueOf(team.getId()));
+
         return SupportTeamResponse.from(team);
     }
 
@@ -75,6 +95,12 @@ public class SupportTeamService {
     public SupportTeamResponse activate(long id) {
         SupportTeam team = getEntity(id);
         team.activate();
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.SUPPORT_TEAM_CHANGED,
+                AuditEntityType.SUPPORT_TEAM,
+                String.valueOf(team.getId()));
+
         return SupportTeamResponse.from(team);
     }
 
@@ -83,6 +109,11 @@ public class SupportTeamService {
     public SupportTeamResponse deactivate(long id) {
         SupportTeam team = getEntity(id);
         team.deactivate();
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.SUPPORT_TEAM_CHANGED,
+                AuditEntityType.SUPPORT_TEAM,
+                String.valueOf(team.getId()));
         return SupportTeamResponse.from(team);
     }
 

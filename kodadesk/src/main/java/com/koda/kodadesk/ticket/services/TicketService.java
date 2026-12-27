@@ -20,6 +20,9 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.koda.kodadesk.auditlog.models.AuditAction;
+import com.koda.kodadesk.auditlog.models.AuditEntityType;
+import com.koda.kodadesk.auditlog.services.AuditLogService;
 import com.koda.kodadesk.auth.enums.RoleCode;
 import com.koda.kodadesk.auth.models.User;
 import com.koda.kodadesk.auth.security.CurrentUserProvider;
@@ -57,6 +60,7 @@ public class TicketService {
     private final TicketHistoryService historyService;
     private final CurrentUserProvider currentUserProvider;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditLogService auditLogService;
 
     // private final TicketProperties properties;
     // private final int MAX_PAGE_SIZE = 100;
@@ -179,6 +183,16 @@ public class TicketService {
                 Map.of("assignee", agent.getUsername()),
                 "Ticket assigned to " + agent.getFullName());
 
+        var action = (oldAssignee == null)
+                ? AuditAction.TICKET_ASSIGNED
+                : AuditAction.TICKET_REASSIGNED;
+
+        auditLogService.record(
+                supervisor.getId(),
+                action,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
+
         publishNotification(
                 agent.getId(),
                 ticket.getId(),
@@ -206,6 +220,12 @@ public class TicketService {
                 Map.of("status", oldStatus.name()),
                 Map.of("status", ticket.getStatus().name()),
                 "Agent started working on ticket");
+
+        auditLogService.record(
+                agent.getId(),
+                AuditAction.TICKET_STATUS_CHANGED,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
 
         publishNotification(
                 ticket.getRequester().getId(),
@@ -238,6 +258,13 @@ public class TicketService {
                 Map.of("status", oldStatus.name()),
                 Map.of("status", ticket.getStatus().name(), "pendingReason", normalizedReason),
                 "Ticket put on hold " + normalizedReason);
+
+        auditLogService.record(
+                agent.getId(),
+                AuditAction.TICKET_STATUS_CHANGED,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
+
         publishNotification(
                 ticket.getRequester().getId(),
                 ticket.getId(),
@@ -264,6 +291,12 @@ public class TicketService {
                 Map.of("status", oldStatus.name()),
                 Map.of("status", ticket.getStatus().name()),
                 "Agent continued working on ticket");
+
+        auditLogService.record(
+                agent.getId(),
+                AuditAction.TICKET_STATUS_CHANGED,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
 
         publishNotification(
                 ticket.getRequester().getId(),
@@ -305,6 +338,12 @@ public class TicketService {
                 "Ticket resolved",
                 "Ticket " + ticket.getTicketNumber() + " has been resoled: " + normalizedSummary);
 
+        auditLogService.record(
+                agent.getId(),
+                AuditAction.TICKET_STATUS_CHANGED,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
+
         return ticket;
     }
 
@@ -336,6 +375,11 @@ public class TicketService {
                     "Ticket reopened",
                     "Ticket " + ticket.getTicketNumber() + " has been reopened by requester");
         }
+        auditLogService.record(
+                requester.getId(),
+                AuditAction.TICKET_STATUS_CHANGED,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
 
         return ticket;
     }
@@ -361,7 +405,7 @@ public class TicketService {
                 Map.of("status", ticket.getStatus().name()),
                 "Resolution confirmed and ticket closed by requester");
 
-        if (ticket.getAssignee().getId() != null) {
+        if (ticket.getAssignee() != null) {
             publishNotification(
                     ticket.getAssignee().getId(),
                     ticket.getId(),
@@ -369,6 +413,12 @@ public class TicketService {
                     "Ticket closed",
                     "Ticket " + ticket.getTicketNumber() + " resolution confirmed and closed");
         }
+
+        auditLogService.record(
+                requester.getId(),
+                AuditAction.TICKET_STATUS_CHANGED,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
 
         return ticket;
     }
@@ -423,6 +473,12 @@ public class TicketService {
                 NotificationType.TICKET_STATUS_CHANGED,
                 "Ticket Cancelled",
                 "Ticket " + ticket.getTicketNumber() + " was cancelled: " + normalizedReason);
+
+        auditLogService.record(
+                actor.getId(),
+                AuditAction.TICKET_STATUS_CHANGED,
+                AuditEntityType.TICKET,
+                String.valueOf(ticket.getId()));
 
         return ticket;
     }

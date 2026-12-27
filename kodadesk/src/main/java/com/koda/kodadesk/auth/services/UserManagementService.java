@@ -6,12 +6,16 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.koda.kodadesk.auditlog.models.AuditAction;
+import com.koda.kodadesk.auditlog.models.AuditEntityType;
+import com.koda.kodadesk.auditlog.services.AuditLogService;
 import com.koda.kodadesk.auth.dtos.UserResponse;
 import com.koda.kodadesk.auth.enums.RoleCode;
 import com.koda.kodadesk.auth.models.Role;
 import com.koda.kodadesk.auth.models.User;
 import com.koda.kodadesk.auth.repositories.RoleRepository;
 import com.koda.kodadesk.auth.repositories.UserRepository;
+import com.koda.kodadesk.auth.security.CurrentUserProvider;
 import com.koda.kodadesk.common.aspect.TrackExecutionTime;
 import com.koda.kodadesk.ticket.exceptions.ResourceNotFoundException;
 
@@ -23,6 +27,8 @@ import lombok.RequiredArgsConstructor;
 public class UserManagementService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final AuditLogService auditLogService;
+    private final CurrentUserProvider currentUserProvider;
 
     @TrackExecutionTime
     @Transactional(readOnly = true)
@@ -47,6 +53,13 @@ public class UserManagementService {
         Role role = roleRepository.findByCode(roleCode)
                 .orElseThrow(() -> new ResourceNotFoundException("role '" + roleCode + "' not found"));
         user.assignRole(role);
+
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.USER_ROLE_CHANGED,
+                AuditEntityType.USER,
+                String.valueOf(user.getId()));
+
         return UserResponse.from(user);
     }
 
@@ -62,6 +75,13 @@ public class UserManagementService {
         }
 
         user.revokeRole(role);
+
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.USER_ROLE_CHANGED,
+                AuditEntityType.USER,
+                String.valueOf(user.getId()));
+
         return UserResponse.from(user);
     }
 
@@ -70,6 +90,13 @@ public class UserManagementService {
     public UserResponse activate(long userId) {
         User user = getEntity(userId);
         user.activate();
+
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.USER_ACTIVATED,
+                AuditEntityType.USER,
+                String.valueOf(user.getId()));
+
         return UserResponse.from(user);
     }
 
@@ -78,6 +105,11 @@ public class UserManagementService {
     public UserResponse deactivate(long userId) {
         User user = getEntity(userId);
         user.deactivate();
+        auditLogService.record(
+                currentUserProvider.getCurrentUser().getId(),
+                AuditAction.USER_DEACTIVATED,
+                AuditEntityType.USER,
+                String.valueOf(user.getId()));
         return UserResponse.from(user);
     }
 

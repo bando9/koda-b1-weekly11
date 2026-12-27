@@ -103,6 +103,8 @@ public class SecurityConfiguration {
                                                 .hasRole("ADMIN")
                                                 // users
                                                 .requestMatchers("/api/users/**").hasRole("ADMIN")
+                                                // auditlogs
+                                                .requestMatchers("/api/audit-logs/**").hasRole("ADMIN")
                                                 // notifications
                                                 .requestMatchers("/api/notifications/**").authenticated()
                                                 // demo

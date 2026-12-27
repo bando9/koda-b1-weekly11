@@ -76,6 +76,8 @@ logging:
 kodadesk:
   ticket:
     max-page-size: 100
+  audit:
+    max-page-size: 100
   structured:
     format:
       console: logstash

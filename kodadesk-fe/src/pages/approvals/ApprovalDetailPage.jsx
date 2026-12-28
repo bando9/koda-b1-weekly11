@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
-import { Clock, Download, FileText } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
+import { ArrowLeft, Clock, Download, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { AppButton } from "@/components/shared/AppButton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -17,6 +17,7 @@ import { TicketPreviewBox } from "@/components/shared/TicketPreviewBox";
 const MOCK_APPROVAL_DETAILS = {
   "KD-0504": {
     id: "KD-0504",
+    approvalNumber: 3,
     title: "Permintaan akses ERP",
     ticketStatus: "OPEN",
     approvalStatus: "AWAITING_APPROVAL",
@@ -39,6 +40,7 @@ const MOCK_APPROVAL_DETAILS = {
   },
   "KD-0503": {
     id: "KD-0503",
+    approvalNumber: 2,
     title: "Permintaan laptop baru",
     ticketStatus: "OPEN",
     approvalStatus: "REJECTED",
@@ -66,6 +68,7 @@ const MOCK_APPROVAL_DETAILS = {
   },
   "KD-0502": {
     id: "KD-0502",
+    approvalNumber: 1,
     title: "Permintaan akses VPN",
     ticketStatus: "RESOLVED",
     approvalStatus: "APPROVED",
@@ -109,6 +112,20 @@ const MOCK_APPROVAL_DETAILS = {
       { label: "Ticket created · Rani", time: "22 Dec 2026 · 09:00 WIB" },
     ],
   },
+};
+
+const PRIORITY_TEXT_MAP = {
+  HIGH: "High priority",
+  MEDIUM: "Medium priority",
+  LOW: "Low priority",
+};
+
+const TICKET_STATUS_TEXT_MAP = {
+  OPEN: "Open",
+  IN_PROGRESS: "In Progress",
+  ON_HOLD: "On Hold",
+  RESOLVED: "Resolved",
+  CLOSED: "Closed",
 };
 
 export function ApprovalDetailPage() {
@@ -156,176 +173,288 @@ export function ApprovalDetailPage() {
     setActiveModal(null);
   };
 
+  const ticketStatusLabel =
+    TICKET_STATUS_TEXT_MAP[request.ticketStatus] || request.ticketStatus;
+
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold tracking-wider text-primary uppercase">
-            APPROVAL REQUEST / {request.id}
-          </span>
+    <div className="flex flex-col gap-5 md:gap-6">
+      {/* --- MOBILE VIEW --- */}
+      <div className="flex flex-col gap-4 md:hidden">
+        <Link
+          to="/approvals"
+          className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Approval Requests</span>
+        </Link>
+
+        <div className="flex flex-col gap-1">
           <h1 className="text-page-heading text-text-primary">
-            {request.title}
+            Approval Detail
           </h1>
           <p className="text-body text-text-secondary">
-            Review the request and its approval history · {request.supportTeam}
+            {request.supportTeam} · Approval #{request.approvalNumber || 3}
           </p>
+        </div>
 
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
-            <span>Ticket status</span>
-            <StatusBadge status={request.ticketStatus} />
-            <span className="ml-1">Approval status</span>
-            <StatusBadge status={request.approvalStatus} />
-            <span className="ml-1">Priority</span>
-            <StatusBadge status={request.priority} />
+        {/* Summary Card */}
+        <Card className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-4 shadow-none">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-primary">{request.id}</span>
+            <span className="text-text-secondary">{request.category}</span>
+          </div>
+
+          <h2 className="text-base font-semibold text-text-primary">
+            {request.title}
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-5 pt-0.5">
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-text-secondary">
+                Ticket Status
+              </span>
+              <StatusBadge status={request.ticketStatus} />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-text-secondary">
+                Approval Status
+              </span>
+              <StatusBadge status={request.approvalStatus} />
+            </div>
+          </div>
+
+          <p className="text-xs text-text-secondary">
+            {PRIORITY_TEXT_MAP[request.priority] || request.priority} ·{" "}
+            {request.assignee}
+          </p>
+        </Card>
+
+        {/* Request Description Card */}
+        <Card className="flex flex-col gap-2.5 rounded-surface border border-border bg-surface p-4 shadow-none">
+          <h2 className="text-sm font-semibold text-text-primary">
+            Request description
+          </h2>
+          <p className="text-sm leading-relaxed text-text-secondary">
+            {request.description}
+          </p>
+          <p className="text-xs text-text-secondary">
+            Requested by {request.requester} · {request.createdAt}
+          </p>
+        </Card>
+
+        {/* Action Buttons / Result Callout */}
+        {permissions.showDecisionButtons ? (
+          <div className="flex flex-col gap-2.5 pt-1">
+            <AppButton
+              variant="primary"
+              className="w-full"
+              disabled={!permissions.canApprove}
+              onClick={() => setActiveModal("approve")}
+            >
+              Approve
+            </AppButton>
+            <AppButton
+              variant="danger"
+              className="w-full"
+              onClick={() => setActiveModal("reject")}
+            >
+              Reject
+            </AppButton>
+          </div>
+        ) : request.approvalStatus === "APPROVED" ? (
+          <div className="rounded-control border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-800">
+            <p className="font-semibold">Approved</p>
+            <p className="mt-0.5 text-xs text-emerald-700">
+              Decision recorded by {request.approval?.decidedBy || deciderName}.
+              Ticket status remains {ticketStatusLabel}.
+            </p>
+          </div>
+        ) : request.approvalStatus === "REJECTED" ? (
+          <div className="rounded-control border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-800">
+            <p className="font-semibold">Rejected</p>
+            <p className="mt-0.5 text-xs text-red-700">
+              Decision recorded by {request.approval?.decidedBy || deciderName}.
+              Ticket status remains {ticketStatusLabel}.
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      {/* --- DESKTOP VIEW --- */}
+      <div className="hidden flex-col gap-6 md:flex">
+        {/* Header */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold tracking-wider text-primary uppercase">
+              APPROVAL REQUEST / {request.id}
+            </span>
+            <h1 className="text-page-heading text-text-primary">
+              {request.title}
+            </h1>
+            <p className="text-body text-text-secondary">
+              Review the request and its approval history ·{" "}
+              {request.supportTeam}
+            </p>
+
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+              <span>Ticket status</span>
+              <StatusBadge status={request.ticketStatus} />
+              <span className="ml-1">Approval status</span>
+              <StatusBadge status={request.approvalStatus} />
+              <span className="ml-1">Priority</span>
+              <StatusBadge status={request.priority} />
+            </div>
+          </div>
+
+          {/* Header Actions */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            {permissions.showDecisionButtons ? (
+              <>
+                <AppButton
+                  variant="secondary"
+                  onClick={() => setActiveModal("reject")}
+                >
+                  Reject
+                </AppButton>
+                <AppButton
+                  variant="primary"
+                  disabled={!permissions.canApprove}
+                  onClick={() => setActiveModal("approve")}
+                >
+                  Approve
+                </AppButton>
+              </>
+            ) : (
+              <AppButton
+                variant="secondary"
+                onClick={() => navigate("/approvals")}
+              >
+                Back to Requests
+              </AppButton>
+            )}
           </div>
         </div>
 
-        {/* Header Actions */}
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-          {permissions.showDecisionButtons ? (
-            <>
-              <AppButton
-                variant="secondary"
-                onClick={() => setActiveModal("reject")}
-              >
-                Reject
-              </AppButton>
-              <AppButton
-                variant="primary"
-                disabled={!permissions.canApprove}
-                onClick={() => setActiveModal("approve")}
-              >
-                Approve
-              </AppButton>
-            </>
-          ) : (
-            <AppButton
-              variant="secondary"
-              onClick={() => navigate("/approvals")}
-            >
-              Back to Requests
-            </AppButton>
-          )}
-        </div>
-      </div>
+        {/* Status Banner */}
+        <TicketStatusBanner banner={banner} />
 
-      {/* Status Banner */}
-      <TicketStatusBanner banner={banner} />
+        {/* Two-Column Layout */}
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
+          {/* Kolom Kiri */}
+          <div className="flex flex-col gap-6">
+            {/* Request Description Card */}
+            <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
+              <h2 className="text-section-heading text-text-primary">
+                Request Description
+              </h2>
+              <p className="text-body leading-relaxed text-text-secondary">
+                {request.description}
+              </p>
 
-      {/* Two-Column Layout */}
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
-        {/* Kolom Kiri */}
-        <div className="flex flex-col gap-6">
-          {/* Request Description Card */}
-          <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
-            <h2 className="text-section-heading text-text-primary">
-              Request Description
-            </h2>
-            <p className="text-body leading-relaxed text-text-secondary">
-              {request.description}
-            </p>
+              {request.attachments?.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  {request.attachments.map((file) => (
+                    <div
+                      key={file.id}
+                      className="flex items-center justify-between gap-3 rounded-control border border-border bg-background/40 px-4 py-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <FileText className="h-4 w-4 text-primary" />
+                        <span className="text-sm font-medium text-text-primary">
+                          {file.name} ·{" "}
+                          <span className="text-text-secondary">
+                            {file.size}
+                          </span>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+                      >
+                        <Download className="h-4 w-4" />
+                        <span>Download</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
 
-            {request.attachments?.length > 0 && (
-              <div className="flex flex-col gap-2">
-                {request.attachments.map((file) => (
+            {/* Conversation (read-only untuk supervisor saat ada komentar) */}
+            {permissions.showConversation && (
+              <TicketConversationCard
+                comments={request.comments}
+                canReply={false}
+                canAddInternalNote={false}
+              />
+            )}
+
+            {/* Activity Card */}
+            <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
+              <div className="flex flex-col gap-0.5">
+                <h2 className="text-section-heading text-text-primary">
+                  Activity
+                </h2>
+                <p className="text-xs text-text-secondary">
+                  Ticket and approval events visible to your team.
+                </p>
+              </div>
+
+              <div className="flex flex-col divide-y divide-border">
+                {request.activities.map((item, idx) => (
                   <div
-                    key={file.id}
-                    className="flex items-center justify-between gap-3 rounded-control border border-border bg-background/40 px-4 py-3"
+                    key={`${item.label}-${idx}`}
+                    className="flex items-center justify-between gap-4 py-3 first:pt-1 last:pb-0"
                   >
                     <div className="flex items-center gap-3">
-                      <FileText className="h-4 w-4 text-primary" />
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      </div>
                       <span className="text-sm font-medium text-text-primary">
-                        {file.name} ·{" "}
-                        <span className="text-text-secondary">{file.size}</span>
+                        {item.label}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-                    >
-                      <Download className="h-4 w-4" />
-                      <span>Download</span>
-                    </button>
+                    <span className="shrink-0 text-xs text-text-secondary">
+                      {item.time}
+                    </span>
                   </div>
                 ))}
               </div>
-            )}
-          </Card>
+            </Card>
+          </div>
 
-          {/* Conversation (read-only untuk supervisor saat ada komentar) */}
-          {permissions.showConversation && (
-            <TicketConversationCard
-              comments={request.comments}
-              canReply={false}
-              canAddInternalNote={false}
-            />
-          )}
-
-          {/* Activity Card */}
-          <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
-            <div className="flex flex-col gap-0.5">
+          {/* Kolom Kanan */}
+          <div className="flex flex-col gap-6">
+            <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
               <h2 className="text-section-heading text-text-primary">
-                Activity
+                Ticket Information
               </h2>
-              <p className="text-xs text-text-secondary">
-                Ticket and approval events visible to your team.
-              </p>
-            </div>
-
-            <div className="flex flex-col divide-y divide-border">
-              {request.activities.map((item, idx) => (
-                <div
-                  key={`${item.label}-${idx}`}
-                  className="flex items-center justify-between gap-4 py-3 first:pt-1 last:pb-0"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    </div>
-                    <span className="text-sm font-medium text-text-primary">
-                      {item.label}
+              <div className="flex flex-col gap-2.5 text-sm">
+                {[
+                  ["Requester", request.requester],
+                  ["Category", request.category],
+                  ["Ticket type", request.ticketType],
+                  ["Support team", request.supportTeam],
+                  ["Assignee", request.assignee],
+                  ["Created at", request.createdAt],
+                  ["Last updated", request.updatedAt],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex items-center justify-between gap-3"
+                  >
+                    <span className="text-text-secondary">{label}</span>
+                    <span className="text-right font-medium text-text-primary">
+                      {value}
                     </span>
                   </div>
-                  <span className="shrink-0 text-xs text-text-secondary">
-                    {item.time}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
+                ))}
+              </div>
+            </Card>
 
-        {/* Kolom Kanan */}
-        <div className="flex flex-col gap-6">
-          <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
-            <h2 className="text-section-heading text-text-primary">
-              Ticket Information
-            </h2>
-            <div className="flex flex-col gap-2.5 text-sm">
-              {[
-                ["Requester", request.requester],
-                ["Category", request.category],
-                ["Ticket type", request.ticketType],
-                ["Support team", request.supportTeam],
-                ["Assignee", request.assignee],
-                ["Created at", request.createdAt],
-                ["Last updated", request.updatedAt],
-              ].map(([label, value]) => (
-                <div
-                  key={label}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <span className="text-text-secondary">{label}</span>
-                  <span className="text-right font-medium text-text-primary">
-                    {value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <ApprovalStatusCard request={request} />
+            <ApprovalStatusCard request={request} />
+          </div>
         </div>
       </div>
 

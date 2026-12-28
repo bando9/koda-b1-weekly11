@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { ArrowRight, History, Layers, Network, Users } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 import { Card } from "@/components/ui/card";
 import {
   Table,
@@ -12,10 +13,34 @@ import {
 import { AppButton } from "@/components/shared/AppButton";
 
 const STATS = [
-  { label: "Total Users", value: "04", icon: Users },
-  { label: "Active Support Teams", value: "01", icon: Network },
-  { label: "Active Categories", value: "03", icon: Layers },
-  { label: "Recent Audit Events", value: "05", icon: History },
+  {
+    label: "Total Users",
+    mobileLabel: "Total Users",
+    value: "04",
+    icon: Users,
+    mobileClassName: "",
+  },
+  {
+    label: "Active Support Teams",
+    mobileLabel: "Active Teams",
+    value: "01",
+    icon: Network,
+    mobileClassName: "",
+  },
+  {
+    label: "Active Categories",
+    mobileLabel: "Active Categories",
+    value: "03",
+    icon: Layers,
+    mobileClassName: "col-span-2 md:col-span-1",
+  },
+  {
+    label: "Recent Audit Events",
+    mobileLabel: "Recent Audit Events",
+    value: "05",
+    icon: History,
+    mobileClassName: "hidden md:flex",
+  },
 ];
 
 const SHORTCUTS = [
@@ -77,10 +102,24 @@ const RECENT_AUDIT_EVENTS = [
 ];
 
 export function AdminDashboardPage() {
+  const { user } = useAuth();
+  const displayName = user?.fullName || user?.name || user?.username || "Maya";
+
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-5 md:gap-6">
+      {/* Header Mobile */}
+      <div className="flex flex-col gap-1 md:hidden">
+        <h1 className="text-page-heading text-text-primary">Dashboard</h1>
+        <p className="text-body text-text-secondary">
+          Welcome, {displayName}. Here&apos;s your system overview.
+        </p>
+        <span className="mt-1 text-xs font-semibold tracking-wide text-primary uppercase">
+          Administrator Workspace
+        </span>
+      </div>
+
+      {/* Header Desktop */}
+      <div className="hidden flex-col gap-1 md:flex">
         <span className="text-xs font-semibold tracking-wide text-primary uppercase">
           Administrator Workspace
         </span>
@@ -90,14 +129,14 @@ export function AdminDashboardPage() {
         </p>
       </div>
 
-      {/* 4 KPI Stat Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI Stat Cards */}
+      <div className="grid grid-cols-2 gap-3.5 md:gap-4 lg:grid-cols-4">
         {STATS.map((item) => {
           const Icon = item.icon;
           return (
             <Card
               key={item.label}
-              className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-5 shadow-none"
+              className={`flex flex-col gap-3 rounded-surface border border-border bg-surface p-4 shadow-none md:p-5 ${item.mobileClassName}`}
             >
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-primary">
                 <Icon className="h-5 w-5" aria-hidden="true" />
@@ -106,7 +145,10 @@ export function AdminDashboardPage() {
                 <span className="text-2xl font-bold tracking-tight text-text-primary">
                   {item.value}
                 </span>
-                <span className="text-xs font-medium text-text-secondary">
+                <span className="text-xs font-medium text-text-secondary md:hidden">
+                  {item.mobileLabel}
+                </span>
+                <span className="hidden text-xs font-medium text-text-secondary md:block">
                   {item.label}
                 </span>
               </div>
@@ -115,8 +157,28 @@ export function AdminDashboardPage() {
         })}
       </div>
 
-      {/* Administration Shortcuts */}
-      <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
+      {/* Action Card Khusus Mobile: Administration */}
+      <Card className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-5 shadow-none md:hidden">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-base font-semibold text-text-primary">
+            Administration
+          </h2>
+          <p className="text-xs text-text-secondary">
+            Manage routing and review system activity.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2.5 pt-1">
+          <AppButton asChild variant="primary" className="w-full">
+            <Link to="/admin/categories">Categories</Link>
+          </AppButton>
+          <AppButton asChild variant="secondary" className="w-full">
+            <Link to="/reports">Reports</Link>
+          </AppButton>
+        </div>
+      </Card>
+
+      {/* Administration Shortcuts (Desktop) */}
+      <Card className="hidden flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none md:flex">
         <div className="flex flex-col gap-0.5">
           <h2 className="text-section-heading text-text-primary">
             Administration shortcuts
@@ -158,8 +220,8 @@ export function AdminDashboardPage() {
         </div>
       </Card>
 
-      {/* Recent Audit Activity */}
-      <div className="flex flex-col gap-4">
+      {/* Recent Audit Activity (Desktop) */}
+      <div className="hidden flex-col gap-4 md:flex">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-section-heading text-text-primary">

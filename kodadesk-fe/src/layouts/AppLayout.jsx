@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { ChevronDown, Headset, LayoutGrid, Menu } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { getNavGroupsForRoles } from "@/config/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
@@ -27,12 +26,37 @@ function formatRoleLabel(roles = []) {
   return map[String(roles[0]).toUpperCase()] || roles[0];
 }
 
+function getMobileWorkspaceTitle(roles = []) {
+  const roleLabel = formatRoleLabel(roles);
+  return `${roleLabel.toUpperCase()} WORKSPACE`;
+}
+
+// Urutan menu mobile ringkas sesuai desain Figma
+const MOBILE_PATHS_BY_ROLE = {
+  REQUESTER: ["/dashboard", "/my-tickets", "/tickets/new", "/notifications"],
+  AGENT: ["/dashboard", "/assigned-tickets", "/notifications"],
+  SUPERVISOR: ["/dashboard", "/approvals", "/reports", "/notifications"],
+  ADMIN: ["/dashboard", "/admin/categories", "/reports", "/notifications"],
+};
+
+function getMobileNavItems(navGroups, roles = []) {
+  const primaryRole = String(roles[0] || "REQUESTER").toUpperCase();
+  const allowedPaths = MOBILE_PATHS_BY_ROLE[primaryRole];
+  const allItems = navGroups.flatMap((g) => g.items);
+
+  if (!allowedPaths) return allItems;
+
+  return allowedPaths
+    .map((path) => allItems.find((item) => item.path === path))
+    .filter(Boolean);
+}
+
 function SidebarContent({ navGroups, user, onItemClick }) {
   const displayName = user?.fullName || user?.name || user?.username || "User";
   const roleLabel = formatRoleLabel(user?.roles);
 
   return (
-    <div className="flex h-full flex-col bg-sidebar text-white pt-4">
+    <div className="flex h-full flex-col bg-sidebar pt-4 text-white">
       {/* Brand Logo */}
       <div className="flex h-topbar shrink-0 items-center gap-3 px-6">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white">
@@ -110,7 +134,9 @@ export function AppLayout() {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navGroups = getNavGroupsForRoles(user?.roles || []);
+  const userRoles = user?.roles || [];
+  const navGroups = getNavGroupsForRoles(userRoles);
+  const mobileNavItems = getMobileNavItems(navGroups, userRoles);
   const displayName = user?.fullName || user?.name || user?.username || "User";
 
   // Cari label halaman aktif untuk breadcrumb
@@ -135,34 +161,40 @@ export function AppLayout() {
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topbar (64px) */}
-        <header className="sticky top-0 z-20 flex h-topbar shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-4 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            {/* Mobile Drawer Trigger */}
-            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-              <SheetTrigger
-                type="button"
-                aria-label="Open navigation menu"
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-text-primary hover:bg-background lg:hidden"
-              >
-                <Menu className="h-5 w-5" />
-              </SheetTrigger>
-              <SheetContent
-                side="left"
-                className="w-sidebar border-none bg-sidebar p-0"
-              >
-                <SidebarContent
-                  navGroups={navGroups}
-                  user={user}
-                  onItemClick={() => setMobileOpen(false)}
-                />
-              </SheetContent>
-            </Sheet>
+        {/* Topbar (64px) — Navy di mobile, Putih di desktop */}
+        <header className="sticky top-0 z-30 flex h-topbar shrink-0 items-center justify-between gap-4 border-b border-transparent bg-sidebar px-4 text-white lg:border-border lg:bg-surface lg:px-8 lg:text-text-primary">
+          <div className="flex min-w-0 items-center gap-3 p-3">
+            {/* Mobile Dropdown Trigger */}
+            <button
+              type="button"
+              onClick={() => setMobileOpen((prev) => !prev)}
+              aria-label={
+                mobileOpen ? "Close navigation menu" : "Open navigation menu"
+              }
+              aria-expanded={mobileOpen}
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10 lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
 
-            {/* Breadcrumb */}
-            <div className="flex min-w-0 items-center gap-2 text-sm">
+            {/* Mobile Brand Logo (KodaDesk) */}
+            <Link
+              to="/dashboard"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center gap-2.5 lg:hidden"
+            >
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white">
+                <Headset className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <span className="text-base font-semibold tracking-tight text-white">
+                KodaDesk
+              </span>
+            </Link>
+
+            {/* Breadcrumb (Desktop) */}
+            <div className="hidden min-w-0 items-center gap-2 text-sm lg:flex">
               <LayoutGrid
-                className="hidden h-4 w-4 shrink-0 text-text-secondary sm:block"
+                className="h-4 w-4 shrink-0 text-text-secondary"
                 aria-hidden="true"
               />
               <span className="truncate text-text-secondary">
@@ -181,7 +213,8 @@ export function AppLayout() {
 
             <Link
               to="/profile"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary hover:bg-blue-100"
+              onClick={() => setMobileOpen(false)}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-xs font-semibold text-primary hover:bg-blue-50 lg:bg-primary-soft lg:hover:bg-blue-100"
               title={displayName}
             >
               {getInitials(displayName)}
@@ -189,8 +222,54 @@ export function AppLayout() {
           </div>
         </header>
 
+        {/* Mobile Dropdown Navigation Card (muncul tepat di bawah topbar) */}
+        {mobileOpen && (
+          <div className="fixed inset-x-0 top-topbar bottom-0 z-20 flex flex-col gap-4 overflow-y-auto bg-background p-4 lg:hidden">
+            <div className="flex flex-col gap-2 rounded-2xl bg-sidebar p-5 text-white shadow-sm">
+              <p className="mb-1 text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
+                {getMobileWorkspaceTitle(userRoles)}
+              </p>
+
+              <nav className="flex flex-col gap-1">
+                {mobileNavItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.path}
+                      to={item.path}
+                      onClick={() => setMobileOpen(false)}
+                      className={({ isActive }) =>
+                        cn(
+                          "flex items-center gap-3.5 rounded-xl px-3 py-3 text-sm font-medium transition-colors",
+                          isActive
+                            ? "bg-white/10 text-white"
+                            : "text-slate-200 hover:bg-white/10 hover:text-white",
+                        )
+                      }
+                    >
+                      <Icon
+                        className="h-5 w-5 shrink-0 text-slate-300"
+                        aria-hidden="true"
+                      />
+                      <span>{item.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="h-12 w-full rounded-xl border border-border bg-surface text-sm font-semibold text-text-primary transition-colors hover:bg-slate-50"
+            >
+              Close Navigation
+            </button>
+          </div>
+        )}
+
         {/* Workspace Content */}
-        <main className="flex-1 p-workspace-mobile lg:p-workspace p-4">
+        <main className="flex-1 p-4 lg:p-workspace">
           <Outlet />
         </main>
       </div>

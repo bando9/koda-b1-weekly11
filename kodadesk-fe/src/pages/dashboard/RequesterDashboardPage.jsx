@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router";
 import {
   ArrowRight,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -29,6 +30,7 @@ const MOCK_STATS = {
   total: "04",
   open: "03",
   inProgress: "00",
+  resolved: "01",
   awaitingApproval: "01",
 };
 
@@ -75,6 +77,12 @@ const MOCK_RECENT_TICKETS = [
   },
 ];
 
+const PRIORITY_TEXT_MAP = {
+  HIGH: "High priority",
+  MEDIUM: "Medium priority",
+  LOW: "Low priority",
+};
+
 export function RequesterDashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -87,9 +95,20 @@ export function RequesterDashboardPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header Page */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-5 md:gap-6">
+      {/* Header Mobile & Tablet */}
+      <div className="flex flex-col gap-1 lg:hidden">
+        <h1 className="text-page-heading text-text-primary">Dashboard</h1>
+        <p className="text-body text-text-secondary">
+          Welcome, {displayName}. Here&apos;s your ticket overview.
+        </p>
+        <span className="mt-1 text-xs font-semibold tracking-wide text-primary uppercase md:hidden">
+          Requester Workspace
+        </span>
+      </div>
+
+      {/* Header Desktop */}
+      <div className="hidden flex-col gap-4 lg:flex lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-heading text-text-primary">
             Good morning, {displayName}.
@@ -101,15 +120,15 @@ export function RequesterDashboardPage() {
         <AppButton
           variant="primary"
           onClick={() => navigate("/tickets/new")}
-          className="w-full sm:w-auto"
+          className="w-auto"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Create Ticket</span>
         </AppButton>
       </div>
 
-      {/* Stat Cards (4 kolom di desktop, 2 kolom di tablet) */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Stat Cards (2 kolom di mobile & tablet, 4 kolom di desktop) */}
+      <section className="grid grid-cols-2 gap-3.5 md:gap-4 lg:grid-cols-4">
         <StatCard
           value={MOCK_STATS.total}
           label="Total My Tickets"
@@ -128,16 +147,88 @@ export function RequesterDashboardPage() {
           icon={PlayCircle}
           tone="blue"
         />
-        <StatCard
-          value={MOCK_STATS.awaitingApproval}
-          label="Awaiting Approval"
-          icon={ClipboardCheck}
-          tone="amber"
-        />
+        {/* Kartu ke-4: Resolved di mobile/tablet, Awaiting Approval di desktop */}
+        <div className="lg:hidden">
+          <StatCard
+            value={MOCK_STATS.resolved}
+            label="Resolved"
+            icon={CheckCircle2}
+            tone="blue"
+          />
+        </div>
+        <div className="hidden lg:block">
+          <StatCard
+            value={MOCK_STATS.awaitingApproval}
+            label="Awaiting Approval"
+            icon={ClipboardCheck}
+            tone="amber"
+          />
+        </div>
       </section>
 
-      {/* Recent My Tickets Table Card */}
-      <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
+      {/* Action Card Khusus Mobile: My tickets */}
+      <Card className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-5 shadow-none md:hidden">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-base font-semibold text-text-primary">
+            My tickets
+          </h2>
+          <p className="text-xs text-text-secondary">
+            Track requests and create a new ticket.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2.5 pt-1">
+          <AppButton
+            variant="primary"
+            className="w-full"
+            onClick={() => navigate("/tickets/new")}
+          >
+            Create Ticket
+          </AppButton>
+          <AppButton
+            variant="secondary"
+            className="w-full"
+            onClick={() => navigate("/my-tickets")}
+          >
+            View My Tickets
+          </AppButton>
+        </div>
+      </Card>
+
+      {/* Recent My Tickets — Card List Khusus Tablet (md sampai lg) */}
+      <Card className="hidden flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none md:flex lg:hidden">
+        <h2 className="text-section-heading text-text-primary">
+          Recent My Tickets
+        </h2>
+
+        <div className="flex flex-col gap-3">
+          {MOCK_RECENT_TICKETS.slice(0, 2).map((ticket) => (
+            <Link
+              key={ticket.id}
+              to={`/tickets/${ticket.id}`}
+              className="flex flex-col gap-2 rounded-control border border-border p-4 transition-colors hover:bg-background/40"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-primary">{ticket.id}</span>
+                <span className="text-text-secondary">{ticket.category}</span>
+              </div>
+              <p className="text-sm font-semibold text-text-primary">
+                {ticket.title}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge status={ticket.status} />
+                <StatusBadge status={ticket.approvalStatus} />
+              </div>
+              <p className="text-xs text-text-secondary">
+                {PRIORITY_TEXT_MAP[ticket.priority] || ticket.priority} ·{" "}
+                {ticket.assignee}
+              </p>
+            </Link>
+          ))}
+        </div>
+      </Card>
+
+      {/* Recent My Tickets Table Card — Desktop */}
+      <Card className="hidden overflow-hidden rounded-surface border border-border bg-surface shadow-none lg:block">
         {/* Card Header */}
         <div className="flex items-center justify-between gap-4 px-6 py-5">
           <div className="flex flex-col gap-0.5">
@@ -157,7 +248,7 @@ export function RequesterDashboardPage() {
           </Link>
         </div>
 
-        {/* Table (overflow-x-auto agar aman di layar tablet/mobile) */}
+        {/* Table */}
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -258,8 +349,8 @@ export function RequesterDashboardPage() {
         </div>
       </Card>
 
-      {/* Bottom Action Cards (2 kolom) */}
-      <section className="grid gap-4 md:grid-cols-2">
+      {/* Bottom Action Cards (Desktop) */}
+      <section className="hidden gap-4 md:grid-cols-2 lg:grid">
         {/* Card 1: Resolution to review */}
         <Card className="flex flex-col gap-2 rounded-surface border border-border bg-surface p-6 shadow-none">
           <h3 className="text-base font-semibold text-text-primary">

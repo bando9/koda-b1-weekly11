@@ -3,13 +3,7 @@ import { Card } from "@/components/ui/card";
 import { AppButton } from "@/components/shared/AppButton";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { NotificationRow } from "./components/NotificationRow";
-import { NotificationsEmptyState } from "./components/NotificationsEmptyState";
 import { cn } from "@/lib/utils";
-
-const FILTER_TABS = [
-  { label: "All", value: "ALL" },
-  { label: "Unread", value: "UNREAD" },
-];
 
 export function NotificationsPage() {
   const { notifications, unreadCount, markAsRead, markAllAsRead } =
@@ -23,18 +17,23 @@ export function NotificationsPage() {
     return notifications;
   }, [notifications, activeTab]);
 
+  const hasAnyNotifications = notifications.length > 0;
+  const isUnreadEmpty = activeTab === "UNREAD" && unreadCount === 0;
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5 md:gap-6">
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-heading text-text-primary">Notifications</h1>
           <p className="text-body text-text-secondary">
-            Review recent activity for your tickets.
+            {isUnreadEmpty
+              ? "Unread updates."
+              : "Updates on your tickets and approvals."}
           </p>
         </div>
 
-        {/* Tombol Mark All as Read hanya muncul jika masih ada unread */}
+        {/* Tombol Mark All as Read */}
         {unreadCount > 0 && (
           <AppButton
             type="button"
@@ -47,34 +46,73 @@ export function NotificationsPage() {
         )}
       </div>
 
-      {/* Main Card */}
-      <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-5 shadow-none">
-        {/* Filter Tabs: All / Unread */}
-        <div className="flex items-center gap-2">
-          {FILTER_TABS.map((tab) => {
-            const isActive = activeTab === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => setActiveTab(tab.value)}
-                className={cn(
-                  "rounded-control px-3.5 py-2 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-primary text-white"
-                    : "border border-border bg-surface text-text-primary hover:bg-background",
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      {/* Empty State: Tidak ada notifikasi sama sekali (Admin & Agent) */}
+      {!hasAnyNotifications ? (
+        <Card className="flex flex-col gap-1 rounded-surface border border-border bg-surface p-5 shadow-none">
+          <span className="text-[11px] font-semibold tracking-wide text-primary uppercase">
+            All Caught Up
+          </span>
+          <h2 className="text-base font-semibold text-text-primary">
+            No new notifications
+          </h2>
+          <p className="text-xs text-text-secondary">
+            New updates will appear here.
+          </p>
+        </Card>
+      ) : isUnreadEmpty ? (
+        /* Empty State: Tab Unread kosong */
+        <div className="flex flex-col gap-4">
+          <div className="rounded-control border border-primary/20 bg-primary-soft/50 px-4 py-3.5 text-sm">
+            <p className="font-semibold text-primary">
+              No unread notifications
+            </p>
+            <p className="mt-0.5 text-xs text-primary/90">
+              You&apos;re all caught up.
+            </p>
+          </div>
 
-        {/* List / Empty State */}
-        {filteredNotifications.length === 0 ? (
-          <NotificationsEmptyState />
-        ) : (
+          <AppButton
+            type="button"
+            variant="secondary"
+            className="w-full sm:w-auto"
+            onClick={() => setActiveTab("ALL")}
+          >
+            View All Notifications
+          </AppButton>
+        </div>
+      ) : (
+        /* Filter Tabs & List */
+        <div className="flex flex-col gap-4 md:rounded-surface md:border md:border-border md:bg-surface md:p-5">
+          {/* Filter Tabs: All / Unread (n) */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab("ALL")}
+              className={cn(
+                "rounded-control px-3.5 py-2 text-sm font-medium transition-colors",
+                activeTab === "ALL"
+                  ? "bg-primary text-white"
+                  : "border border-border bg-surface text-text-primary hover:bg-background",
+              )}
+            >
+              All
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("UNREAD")}
+              className={cn(
+                "rounded-control px-3.5 py-2 text-sm font-medium transition-colors",
+                activeTab === "UNREAD"
+                  ? "bg-primary text-white"
+                  : "border border-border bg-surface text-text-primary hover:bg-background",
+              )}
+            >
+              {unreadCount > 0 ? `Unread (${unreadCount})` : "Unread"}
+            </button>
+          </div>
+
+          {/* Notification List */}
           <div className="flex flex-col gap-3">
             {filteredNotifications.map((notification) => (
               <NotificationRow
@@ -84,8 +122,8 @@ export function NotificationsPage() {
               />
             ))}
           </div>
-        )}
-      </Card>
+        </div>
+      )}
     </div>
   );
 }

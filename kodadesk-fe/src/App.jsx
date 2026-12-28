@@ -6,7 +6,7 @@ import { RegisterPage } from "./pages/auth/RegisterPage";
 import { RoleGuard } from "./components/common/RoleGuard";
 import { AppLayout } from "./layouts/AppLayout";
 import { DashboardPage } from "./pages/dashboard/DashboardPage";
-import { CreateTicketPage } from "./pages/tickets/RequesterCreateTicketPage";
+import { CreateTicketPage } from "./pages/tickets/CreateTicketPage";
 import { MyTicketsPage } from "./pages/tickets/MyTicketPage";
 import { TicketDetailPage } from "./pages/tickets/TicketDetailPage";
 import { NotificationsPage } from "./pages/notifications/NotificationsPage";
@@ -23,6 +23,7 @@ import { SupportTeamDetailPage } from "./pages/admin/SupportTeamDetailPage";
 import { SupportTeamsPage } from "./pages/admin/SupportTeamsPage";
 import { MyProfilePage } from "./pages/profile/MyProfilePage";
 import { ReportsPage } from "./pages/reports/ReportsPage";
+import { AccessDeniedPage } from "./pages/errors/AccessDeniedPage";
 
 function App() {
   return (
@@ -42,6 +43,7 @@ function App() {
           <Route path="/tickets/:id" element={<TicketDetailPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/profile" element={<MyProfilePage />} />
+          <Route path="/access-denied" element={<AccessDeniedPage />} />
 
           <Route element={<RoleGuard allowedRoles={["REQUESTER"]} />}>
             <Route path="/tickets/new" element={<CreateTicketPage />} />

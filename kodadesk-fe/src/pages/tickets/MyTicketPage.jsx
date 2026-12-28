@@ -54,7 +54,7 @@ export function MyTicketsPage() {
   return (
     <TicketListView
       title="My Tickets"
-      subtitle="Find and track requests you’ve submitted."
+      subtitle="Track the tickets you’ve raised."
       tableTitle="All your tickets"
       tableSubtitle="Updates on tickets you submitted."
       tickets={MOCK_TICKETS}
@@ -63,9 +63,9 @@ export function MyTicketsPage() {
         <AppButton
           variant="primary"
           onClick={() => navigate("/tickets/new")}
-          className="w-full sm:w-auto"
+          className="h-11 w-full sm:h-10 sm:w-auto"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
+          <Plus className="hidden h-4 w-4 sm:inline-block" aria-hidden="true" />
           <span>Create Ticket</span>
         </AppButton>
       }

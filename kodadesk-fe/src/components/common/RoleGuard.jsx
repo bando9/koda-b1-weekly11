@@ -1,6 +1,5 @@
 import { Navigate, Outlet } from "react-router";
 import { useAuth } from "@/contexts/AuthContext";
-
 export function RoleGuard({ allowedRoles = [], children }) {
   const { user, isAuthenticated, isLoading } = useAuth();
 
@@ -23,7 +22,7 @@ export function RoleGuard({ allowedRoles = [], children }) {
     );
 
     if (!hasAccess) {
-      return <Navigate to="/dashboard" replace />;
+      return <Navigate to="/access-denied" replace />;
     }
   }
 

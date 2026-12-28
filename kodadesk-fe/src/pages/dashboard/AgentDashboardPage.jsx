@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Inbox,
   PlayCircle,
   Ticket,
 } from "lucide-react";
@@ -56,30 +57,45 @@ export function AgentDashboardPage() {
   const stats = [
     {
       label: "My Assigned Tickets",
+      mobileLabel: "Assigned Tickets",
       value: formatStat(totalAssigned),
       icon: Ticket,
     },
     {
       label: "Open",
+      mobileLabel: "Open",
       value: formatStat(openCount),
-      icon: Ticket,
+      icon: Inbox,
     },
     {
       label: "In Progress",
+      mobileLabel: "In Progress",
       value: formatStat(inProgressCount),
       icon: PlayCircle,
     },
     {
       label: "Resolved",
+      mobileLabel: "Resolved",
       value: formatStat(resolvedCount),
       icon: CheckCircle2,
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-5 md:gap-6">
+      {/* Header Mobile */}
+      <div className="flex flex-col gap-1 md:hidden">
+        <h1 className="text-page-heading text-text-primary">Dashboard</h1>
+        <p className="text-body text-text-secondary">
+          Welcome, {displayName}. Here&apos;s your assigned work.
+        </p>
+        <span className="mt-1 text-xs font-semibold tracking-wide text-primary uppercase">
+          Agent Workspace
+        </span>
+      </div>
+
+      {/* Header Desktop */}
+      <div className="hidden flex-col gap-4 md:flex md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-heading text-text-primary">
             Good morning, {displayName}.
@@ -92,20 +108,20 @@ export function AgentDashboardPage() {
         <AppButton
           variant="primary"
           onClick={() => navigate("/assigned-tickets")}
-          className="w-full sm:w-auto"
+          className="w-auto"
         >
           View Assigned Tickets
         </AppButton>
       </div>
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI Summary Cards (2 kolom di mobile/tablet, 4 kolom di desktop) */}
+      <div className="grid grid-cols-2 gap-3.5 md:gap-4 lg:grid-cols-4">
         {stats.map((item) => {
           const Icon = item.icon;
           return (
             <Card
               key={item.label}
-              className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-5 shadow-none"
+              className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-4 shadow-none md:p-5"
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft text-primary">
                 <Icon className="h-4 w-4" aria-hidden="true" />
@@ -115,7 +131,10 @@ export function AgentDashboardPage() {
                 <span className="text-3xl font-bold tracking-tight text-text-primary">
                   {item.value}
                 </span>
-                <span className="text-xs font-medium text-text-secondary">
+                <span className="text-xs font-medium text-text-secondary md:hidden">
+                  {item.mobileLabel}
+                </span>
+                <span className="hidden text-xs font-medium text-text-secondary md:block">
                   {item.label}
                 </span>
               </div>
@@ -124,8 +143,29 @@ export function AgentDashboardPage() {
         })}
       </div>
 
-      {/* Assigned Ticket Queue Table */}
-      <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
+      {/* Action Card Khusus Mobile: Assigned work */}
+      <Card className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-5 shadow-none md:hidden">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-base font-semibold text-text-primary">
+            Assigned work
+          </h2>
+          <p className="text-xs text-text-secondary">
+            Review the VPN ticket assigned to you.
+          </p>
+        </div>
+        <div className="pt-1">
+          <AppButton
+            variant="primary"
+            className="w-full"
+            onClick={() => navigate("/assigned-tickets")}
+          >
+            My Assigned Tickets
+          </AppButton>
+        </div>
+      </Card>
+
+      {/* Assigned Ticket Queue Table (Desktop) */}
+      <Card className="hidden overflow-hidden rounded-surface border border-border bg-surface shadow-none md:block">
         <div className="flex items-start justify-between gap-4 px-6 py-5">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-section-heading text-text-primary">
@@ -247,8 +287,8 @@ export function AgentDashboardPage() {
         </div>
       </Card>
 
-      {/* Bottom Info Cards */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* Bottom Info Cards (Desktop) */}
+      <div className="hidden grid-cols-1 gap-4 md:grid lg:grid-cols-2">
         <Card className="flex flex-col justify-between gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
           <div className="flex flex-col gap-1.5">
             <h3 className="text-section-heading text-text-primary">

@@ -10,6 +10,7 @@ import {
   PlayCircle,
   Ticket,
 } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 import { Card } from "@/components/ui/card";
 import {
   Table,
@@ -71,9 +72,12 @@ const INITIAL_TEAM_QUEUE = [
 ];
 
 export function SupervisorDashboardPage() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [teamTickets, setTeamTickets] = useState(INITIAL_TEAM_QUEUE);
   const [assignTarget, setAssignTarget] = useState(null);
+
+  const displayName = user?.fullName || user?.name || user?.username || "Dimas";
 
   const openCount = teamTickets.filter((t) => t.status === "OPEN").length;
   const unassignedCount = teamTickets.filter(
@@ -97,9 +101,20 @@ export function SupervisorDashboardPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-5 md:gap-6">
+      {/* Header Mobile */}
+      <div className="flex flex-col gap-1 md:hidden">
+        <h1 className="text-page-heading text-text-primary">Dashboard</h1>
+        <p className="text-body text-text-secondary">
+          Welcome, {displayName}. Here&apos;s your team overview.
+        </p>
+        <span className="mt-1 text-xs font-semibold tracking-wide text-primary uppercase">
+          Supervisor Workspace
+        </span>
+      </div>
+
+      {/* Header Desktop */}
+      <div className="hidden flex-col gap-4 md:flex md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold tracking-wider text-primary uppercase">
             SUPERVISOR WORKSPACE
@@ -113,14 +128,14 @@ export function SupervisorDashboardPage() {
         <AppButton
           variant="secondary"
           onClick={() => navigate("/team-tickets")}
-          className="w-full sm:w-auto"
+          className="w-auto"
         >
           View Team Tickets
         </AppButton>
       </div>
 
-      {/* KPI Summary Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI Summary Cards (2 kolom di mobile/tablet, 4 kolom di desktop) */}
+      <section className="grid grid-cols-2 gap-3.5 md:gap-4 lg:grid-cols-4">
         <StatCard
           value={formatStat(openCount)}
           label="Team Open Tickets"
@@ -147,8 +162,40 @@ export function SupervisorDashboardPage() {
         />
       </section>
 
-      {/* Approval Queue Section */}
-      <section className="flex flex-col gap-3">
+      {/* Action Card Khusus Mobile: Team actions */}
+      <Card className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-5 shadow-none md:hidden">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="text-base font-semibold text-text-primary">
+            Team actions
+          </h2>
+          <p className="text-xs text-text-secondary">
+            {pendingApprovalCount === 0
+              ? "No requests are awaiting an approval decision."
+              : pendingApprovalCount === 1
+                ? "One request is awaiting an approval decision."
+                : `${pendingApprovalCount} requests are awaiting an approval decision.`}
+          </p>
+        </div>
+        <div className="flex flex-col gap-2.5 pt-1">
+          <AppButton
+            variant="primary"
+            className="w-full"
+            onClick={() => navigate("/approvals")}
+          >
+            Approval Requests
+          </AppButton>
+          <AppButton
+            variant="secondary"
+            className="w-full"
+            onClick={() => navigate("/reports")}
+          >
+            Reports
+          </AppButton>
+        </div>
+      </Card>
+
+      {/* Approval Queue Section (Desktop) */}
+      <section className="hidden flex-col gap-3 md:flex">
         <div className="flex items-end justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-section-heading text-text-primary">
@@ -210,8 +257,8 @@ export function SupervisorDashboardPage() {
         )}
       </section>
 
-      {/* Team Ticket Queue Section */}
-      <section className="flex flex-col gap-3">
+      {/* Team Ticket Queue Section (Desktop) */}
+      <section className="hidden flex-col gap-3 md:flex">
         <div className="flex items-end justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-section-heading text-text-primary">

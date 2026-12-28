@@ -27,11 +27,22 @@ const STATUS_TABS = [
   { label: "All", value: "ALL" },
 ];
 
+const MOBILE_STATUS_TABS = [
+  { label: "Pending", value: "AWAITING_APPROVAL" },
+  { label: "All", value: "ALL" },
+];
+
 const CATEGORY_OPTIONS = [
   { label: "Category", value: "ALL" },
   { label: "Access Request", value: "Access Request" },
   { label: "Asset Request", value: "Asset Request" },
 ];
+
+const PRIORITY_TEXT_MAP = {
+  HIGH: "High priority",
+  MEDIUM: "Medium priority",
+  LOW: "Low priority",
+};
 
 // Mock data sementara sesuai screenshot
 // Nanti tinggal diganti fetch GET /api/approvals
@@ -42,6 +53,8 @@ const MOCK_APPROVAL_REQUESTS = [
     requester: "Rani",
     category: "Access Request",
     supportTeam: "IT Support",
+    priority: "MEDIUM",
+    assignee: "Unassigned",
     approvalStatus: "AWAITING_APPROVAL",
     ticketStatus: "OPEN",
     requestedAt: "22 Dec, 09:30 WIB",
@@ -54,6 +67,8 @@ const MOCK_APPROVAL_REQUESTS = [
     requester: "Rani",
     category: "Asset Request",
     supportTeam: "IT Support",
+    priority: "MEDIUM",
+    assignee: "Unassigned",
     approvalStatus: "REJECTED",
     ticketStatus: "OPEN",
     requestedAt: "22 Dec, 09:05 WIB",
@@ -66,6 +81,8 @@ const MOCK_APPROVAL_REQUESTS = [
     requester: "Rani",
     category: "Access Request",
     supportTeam: "IT Support",
+    priority: "MEDIUM",
+    assignee: "Bayu",
     approvalStatus: "APPROVED",
     ticketStatus: "RESOLVED",
     requestedAt: "22 Dec, 09:00 WIB",
@@ -106,23 +123,48 @@ export function ApprovalRequestsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5 md:gap-6">
       {/* Page Header */}
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold tracking-wider text-primary uppercase">
+        <span className="hidden text-xs font-semibold tracking-wider text-primary uppercase md:block">
           IT SUPPORT / APPROVAL QUEUE
         </span>
         <h1 className="text-page-heading text-text-primary">
           Approval Requests
         </h1>
         <p className="text-body text-text-secondary">
-          Review requests in your support team. Ticket and approval statuses are
-          shown separately.
+          <span className="md:hidden">Review requests for IT Support.</span>
+          <span className="hidden md:inline">
+            Review requests in your support team. Ticket and approval statuses
+            are shown separately.
+          </span>
         </p>
       </div>
 
-      {/* Filter Card */}
-      <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-4 shadow-none">
+      {/* Filter Tabs Mobile (Pending / All) */}
+      <div className="flex items-center gap-2.5 md:hidden">
+        {MOBILE_STATUS_TABS.map((tab) => {
+          const isActive = activeTab === tab.value;
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              onClick={() => setActiveTab(tab.value)}
+              className={cn(
+                "rounded-control px-4 py-2 text-sm font-semibold transition-colors",
+                isActive
+                  ? "bg-primary text-white"
+                  : "border border-border bg-surface text-text-primary hover:bg-background",
+              )}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filter Card Desktop */}
+      <Card className="hidden flex-col gap-4 rounded-surface border border-border bg-surface p-4 shadow-none md:flex">
         {/* Search & Dropdowns */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative min-w-0 flex-1">
@@ -203,7 +245,7 @@ export function ApprovalRequestsPage() {
         </div>
       </Card>
 
-      {/* Empty State / Table Card */}
+      {/* Empty State / Content */}
       {filteredRequests.length === 0 ? (
         <Card className="flex flex-col items-center justify-center gap-2 rounded-surface border border-border bg-surface px-6 py-16 text-center shadow-none">
           <h2 className="text-section-heading text-text-primary">
@@ -228,148 +270,182 @@ export function ApprovalRequestsPage() {
           </button>
         </Card>
       ) : (
-        <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b border-border bg-background/60 hover:bg-background/60">
-                  <TableHead className="px-6 text-xs font-medium text-text-secondary">
-                    Ticket
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Requester
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Category / Team
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Approval status
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Ticket status
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Requested at
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Decision
-                  </TableHead>
-                  <TableHead className="px-6 text-xs font-medium text-text-secondary">
-                    Action
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
+        <>
+          {/* Card List Mobile */}
+          <div className="flex flex-col gap-3 md:hidden">
+            {filteredRequests.map((item) => (
+              <Link
+                key={item.id}
+                to={`/approvals/${item.id}`}
+                className="flex flex-col gap-2 rounded-surface border border-border bg-surface p-4 transition-colors hover:bg-background/40"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-primary">{item.id}</span>
+                  <span className="text-text-secondary">{item.category}</span>
+                </div>
 
-              <TableBody>
-                {filteredRequests.map((item) => {
-                  const isPending = item.approvalStatus === "AWAITING_APPROVAL";
+                <p className="text-sm font-semibold text-text-primary">
+                  {item.title}
+                </p>
 
-                  return (
-                    <TableRow
-                      key={item.id}
-                      className="border-b border-border transition-colors hover:bg-background/40"
-                    >
-                      <TableCell className="px-6 py-4">
-                        <div className="flex flex-col">
-                          <Link
-                            to={`/approvals/${item.id}`}
-                            className="text-xs font-semibold text-primary hover:underline"
-                          >
-                            {item.id}
-                          </Link>
-                          <span className="font-medium text-text-primary">
-                            {item.title}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-4 text-text-secondary">
-                        {item.requester}
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <div className="flex flex-col">
-                          <span className="text-sm font-medium text-text-primary">
-                            {item.category}
-                          </span>
-                          <span className="text-xs text-text-secondary">
-                            {item.supportTeam}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={item.approvalStatus} />
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={item.ticketStatus} />
-                      </TableCell>
-                      <TableCell className="py-4 text-text-secondary">
-                        {item.requestedAt}
-                      </TableCell>
-                      <TableCell className="py-4">
-                        {item.decidedBy ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge status={item.ticketStatus} />
+                  <StatusBadge status={item.approvalStatus} />
+                </div>
+
+                <p className="text-xs text-text-secondary">
+                  {PRIORITY_TEXT_MAP[item.priority] || item.priority} ·{" "}
+                  {item.assignee || "Unassigned"}
+                </p>
+              </Link>
+            ))}
+          </div>
+
+          {/* Table Card Desktop */}
+          <Card className="hidden overflow-hidden rounded-surface border border-border bg-surface shadow-none md:block">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-b border-border bg-background/60 hover:bg-background/60">
+                    <TableHead className="px-6 text-xs font-medium text-text-secondary">
+                      Ticket
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Requester
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Category / Team
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Approval status
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Ticket status
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Requested at
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Decision
+                    </TableHead>
+                    <TableHead className="px-6 text-xs font-medium text-text-secondary">
+                      Action
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+
+                <TableBody>
+                  {filteredRequests.map((item) => {
+                    const isPending =
+                      item.approvalStatus === "AWAITING_APPROVAL";
+
+                    return (
+                      <TableRow
+                        key={item.id}
+                        className="border-b border-border transition-colors hover:bg-background/40"
+                      >
+                        <TableCell className="px-6 py-4">
                           <div className="flex flex-col">
-                            <span className="text-sm font-medium text-text-primary">
-                              {item.decidedBy}
-                            </span>
-                            <span className="text-xs text-text-secondary">
-                              {item.decidedAt}
+                            <Link
+                              to={`/approvals/${item.id}`}
+                              className="text-xs font-semibold text-primary hover:underline"
+                            >
+                              {item.id}
+                            </Link>
+                            <span className="font-medium text-text-primary">
+                              {item.title}
                             </span>
                           </div>
-                        ) : (
-                          <span className="text-text-secondary">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="px-6 py-4">
-                        <Link
-                          to={`/approvals/${item.id}`}
-                          className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-                        >
-                          <span>{isPending ? "Review" : "View"}</span>
-                          <ArrowRight
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                        </TableCell>
+                        <TableCell className="py-4 text-text-secondary">
+                          {item.requester}
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <div className="flex flex-col">
+                            <span className="text-sm font-medium text-text-primary">
+                              {item.category}
+                            </span>
+                            <span className="text-xs text-text-secondary">
+                              {item.supportTeam}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <StatusBadge status={item.approvalStatus} />
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <StatusBadge status={item.ticketStatus} />
+                        </TableCell>
+                        <TableCell className="py-4 text-text-secondary">
+                          {item.requestedAt}
+                        </TableCell>
+                        <TableCell className="py-4">
+                          {item.decidedBy ? (
+                            <div className="flex flex-col">
+                              <span className="text-sm font-medium text-text-primary">
+                                {item.decidedBy}
+                              </span>
+                              <span className="text-xs text-text-secondary">
+                                {item.decidedAt}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-text-secondary">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="px-6 py-4">
+                          <Link
+                            to={`/approvals/${item.id}`}
+                            className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                          >
+                            <span>{isPending ? "Review" : "View"}</span>
+                            <ArrowRight
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
 
-          {/* Pagination Footer */}
-          <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
-            <span>
-              Showing 1–{filteredRequests.length} of {filteredRequests.length}{" "}
-              requests
-            </span>
+            {/* Pagination Footer */}
+            <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
+              <span>
+                Showing 1–{filteredRequests.length} of {filteredRequests.length}{" "}
+                requests
+              </span>
 
-            <div className="flex items-center gap-3">
-              <span>Rows per page: 10</span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled
-                  aria-label="Previous page"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft font-semibold text-primary">
-                  1
-                </span>
-                <button
-                  type="button"
-                  disabled
-                  aria-label="Next page"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+              <div className="flex items-center gap-3">
+                <span>Rows per page: 10</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled
+                    aria-label="Previous page"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft font-semibold text-primary">
+                    1
+                  </span>
+                  <button
+                    type="button"
+                    disabled
+                    aria-label="Next page"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </>
       )}
     </div>
   );

@@ -129,7 +129,8 @@ export function CategoriesPage() {
         ),
       );
       setSuccessBanner({
-        title: "Category updated",
+        title: "Category saved",
+        mobileMessage: "Changes apply to new tickets only.",
         message: payload.requiresApproval
           ? `${payload.name} requires approval for new tickets. Existing approvals are unchanged.`
           : `${payload.name} does not require approval for new tickets. Existing approvals are unchanged.`,
@@ -143,6 +144,7 @@ export function CategoriesPage() {
       setCategories((prev) => [...prev, newCategory]);
       setSuccessBanner({
         title: "Category created",
+        mobileMessage: "Changes apply to new tickets only.",
         message: `${payload.name} has been added to ${payload.supportTeam}.`,
       });
     }
@@ -151,44 +153,52 @@ export function CategoriesPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5 md:gap-6">
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
           <h1 className="text-page-heading text-text-primary">Categories</h1>
           <p className="text-body text-text-secondary">
-            Configure ticket routing and supervisor approval requirements.
+            <span className="md:hidden">
+              Manage ticket routing and approval.
+            </span>
+            <span className="hidden md:inline">
+              Configure ticket routing and supervisor approval requirements.
+            </span>
           </p>
         </div>
 
         <AppButton
           variant="primary"
           onClick={handleOpenCreate}
-          className="w-full sm:w-auto"
+          className="w-full sm:w-auto "
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Create Category</span>
         </AppButton>
       </div>
 
-      {/* Success Banner (Category updated / created) */}
+      {/* Success Banner (Category saved / created) */}
       {successBanner && (
         <div className="flex items-start gap-3 rounded-control border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800">
           <Check
-            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+            className="mt-0.5 hidden h-4 w-4 shrink-0 text-emerald-700 md:block"
             aria-hidden="true"
           />
           <div className="flex flex-col text-sm">
             <span className="font-semibold">{successBanner.title}</span>
-            <span className="text-xs text-emerald-700">
+            <span className="text-xs text-emerald-700 md:hidden">
+              {successBanner.mobileMessage}
+            </span>
+            <span className="hidden text-xs text-emerald-700 md:inline">
               {successBanner.message}
             </span>
           </div>
         </div>
       )}
 
-      {/* Filter Card */}
-      <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-5 shadow-none lg:flex-row lg:items-end">
+      {/* Filter Card (Desktop) */}
+      <Card className="hidden flex-col gap-4 rounded-surface border border-border bg-surface p-5 shadow-none md:flex lg:flex-row lg:items-end">
         {/* Search */}
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <label
@@ -307,8 +317,46 @@ export function CategoriesPage() {
         </button>
       </Card>
 
-      {/* Table Card */}
-      <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
+      {/* Mobile Card List */}
+      <div className="flex flex-col gap-3 md:hidden">
+        {filteredCategories.map((cat) => (
+          <Card
+            key={cat.id}
+            className="flex flex-col gap-1.5 rounded-surface border border-border bg-surface p-4 shadow-none"
+          >
+            <h2 className="text-sm font-semibold text-text-primary">
+              {cat.name}
+            </h2>
+            <p className="text-xs text-text-secondary">
+              {cat.supportTeam} · {cat.active ? "Active" : "Inactive"}
+            </p>
+            <p className="text-xs text-text-secondary">
+              Requires approval: {cat.requiresApproval ? "Yes" : "No"}
+            </p>
+
+            <div className="pt-2">
+              <AppButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleOpenEdit(cat)}
+                className="w-fit"
+              >
+                Edit {cat.name}
+              </AppButton>
+            </div>
+          </Card>
+        ))}
+
+        {filteredCategories.length === 0 && (
+          <Card className="rounded-surface border border-border bg-surface p-6 text-center text-sm text-text-secondary shadow-none">
+            No matching categories found.
+          </Card>
+        )}
+      </div>
+
+      {/* Table Card (Desktop) */}
+      <Card className="hidden overflow-hidden rounded-surface border border-border bg-surface shadow-none md:block">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>

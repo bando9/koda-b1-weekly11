@@ -3,28 +3,25 @@
 @disallowedOrigin = http://localhost:5555
 
 @adminPassword=Admin#123
+@password=Password#123
 
 #login
-POST {{baseUrl}}/api/auth/me
+POST {{baseUrl}}/api/auth/login
 Accept: application/json
-Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjEiLCJhdWQiOiJrb2RhZGVzay1hcGkiLCJleHAiOjE3OTgwMTYwNjYsImlhdCI6MTc5ODAxMjQ2Niwicm9sZXMiOlsiQURNSU4iXX0.iTbc78RC2P6YZraQWa9GbtZwXmZklfzmjh04bJhL2nE
+# Authorization: Bearer 
+Content-Type: application/json
 
-
-
-
-# Content-Type: application/json
-
-# {
-#   "email": "admin@kodadesk.local",
-#   "password": "{{adminPassword}}"
-# }
+{
+  "email": "andi.agent@kodadesk.local",
+  "password": "{{password}}"
+}
 
 ### Create Category - Happy Path
 POST {{baseUrl}}/api/categories
 Content-Type: application/json
 Accept: application/json
 Origin: {{allowedOrigin}}
-Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjEiLCJhdWQiOiJrb2RhZGVzay1hcGkiLCJleHAiOjE3OTgwMTYwNjYsImlhdCI6MTc5ODAxMjQ2Niwicm9sZXMiOlsiQURNSU4iXX0.iTbc78RC2P6YZraQWa9GbtZwXmZklfzmjh04bJhL2nE
+Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjEiLCJhdWQiOiJrb2RhZGVzay1hcGkiLCJleHAiOjE3OTg0NTc2ODgsImlhdCI6MTc5ODQ1NDA4OCwicm9sZXMiOlsiQURNSU4iXX0.r-mbj7qzKQbqYCVSEbrkCKrtB7g_SBxkcNIuYwx3hdQ
 
 {
   "name": "example category",
@@ -54,6 +51,8 @@ Accept: application/json
 ### Get All Categories
 GET {{baseUrl}}/api/categories
 Accept: application/json
+Origin: http://localhost:5173
+Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjMiLCJhdWQiOiJrb2RhZGVzay1hcGkiLCJleHAiOjE3OTg0NTc4MjAsImlhdCI6MTc5ODQ1NDIyMCwicm9sZXMiOlsiQUdFTlQiXX0.9NqwyUrQGYx9V2SyPRK-pNtf2zjCcNTE5WcY_SICqus
 
 ### Get Category by ID - Happy Path
 GET {{baseUrl}}/api/categories/1

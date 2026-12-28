@@ -95,6 +95,9 @@ public class SecurityConfiguration {
                                                 .hasRole("REQUESTER")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/{id:[0-9]+}/cancel")
                                                 .hasAnyRole("REQUESTER", "SUPERVISOR", "ADMIN")
+                                                .requestMatchers(HttpMethod.GET, "/api/tickets/me").hasRole("REQUESTER")
+                                                .requestMatchers(HttpMethod.GET, "/api/tickets/assigned")
+                                                .hasRole("AGENT")
                                                 // Tickets: comment, histories
                                                 .requestMatchers(
                                                                 "/api/tickets/{ticketId:[0-9]+}/comments/**",
@@ -110,7 +113,9 @@ public class SecurityConfiguration {
                                                 .requestMatchers("/api/tickets/{ticketId}/approval/**")
                                                 .authenticated()
                                                 // Category
-                                                .requestMatchers(HttpMethod.GET, "/api/categories/**").hasRole("ADMIN")
+                                                .requestMatchers(HttpMethod.GET, "/api/categories",
+                                                                "/api/categories/**")
+                                                .authenticated()
                                                 .requestMatchers(HttpMethod.POST, "/api/categories").hasRole("ADMIN")
                                                 .requestMatchers(HttpMethod.PUT, "/api/categories/{id:[0-9]+}")
                                                 .hasRole("ADMIN")

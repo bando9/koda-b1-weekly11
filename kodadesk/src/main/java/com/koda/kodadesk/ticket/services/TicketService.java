@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -138,6 +140,42 @@ public class TicketService {
                         + saved.getSupportTeam().getName() + " team");
 
         return TicketResponse.from(saved);
+    }
+
+    @TrackExecutionTime
+    @Transactional(readOnly = true)
+    public Page<TicketResponse> findAll(TicketFilterRequest filter, Pageable pageable) {
+        User currentUser = currentUserProvider.getCurrentUser();
+        Specification<Ticket> spec = buildScopedSpecification(currentUser, filter);
+
+        return ticketRepository.findAll(spec, pageable)
+                .map(TicketResponse::from);
+    }
+
+    // Khusus untuk Requester: /api/tickets/me
+    @TrackExecutionTime
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('REQUESTER')")
+    public Page<TicketResponse> findMyTickets(TicketFilterRequest filter, Pageable pageable) {
+        User currentUser = currentUserProvider.getCurrentUser();
+        Specification<Ticket> spec = buildScopedSpecification(currentUser, filter)
+                .and((root, query, cb) -> cb.equal(root.get("requester").get("id"), currentUser.getId()));
+
+        return ticketRepository.findAll(spec, pageable)
+                .map(TicketResponse::from);
+    }
+
+    // Khusus untuk Agent: /api/tickets/assigned
+    @TrackExecutionTime
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasRole('AGENT')")
+    public Page<TicketResponse> findAssignedTickets(TicketFilterRequest filter, Pageable pageable) {
+        User currentUser = currentUserProvider.getCurrentUser();
+        Specification<Ticket> spec = buildScopedSpecification(currentUser, filter)
+                .and((root, query, cb) -> cb.equal(root.get("assignee").get("id"), currentUser.getId()));
+
+        return ticketRepository.findAll(spec, pageable)
+                .map(TicketResponse::from);
     }
 
     @Transactional(readOnly = true)

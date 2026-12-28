@@ -3,6 +3,10 @@ package com.koda.kodadesk.ticket.controllers;
 import java.net.URI;
 import java.time.Instant;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,6 +31,7 @@ import com.koda.kodadesk.ticket.dtos.HoldTicketRequest;
 import com.koda.kodadesk.ticket.dtos.PageResponse;
 import com.koda.kodadesk.ticket.dtos.ResolveTicketRequest;
 import com.koda.kodadesk.ticket.dtos.TicketActionRequest;
+import com.koda.kodadesk.ticket.dtos.TicketFilterRequest;
 import com.koda.kodadesk.ticket.dtos.TicketResponse;
 import com.koda.kodadesk.ticket.dtos.TicketSummary;
 import com.koda.kodadesk.ticket.dtos.TicketSummaryResponse;
@@ -57,6 +62,29 @@ public class TicketController {
     private final TicketService ticketService;
     private final TicketQueryService ticketQueryService;
     private final CurrentUserProvider currentUserProvider;
+
+    @GetMapping("/summary")
+    @Operation(summary = "Get ticket count summary grouped by status based on user scope")
+    public ResponseEntity<TicketSummary> summary() {
+        User currentUser = currentUserProvider.getCurrentUser();
+        return ResponseEntity.ok(ticketQueryService.getSummary(currentUser));
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('REQUESTER')")
+    public Page<TicketResponse> getMyTickets(
+            TicketFilterRequest filter,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ticketService.findMyTickets(filter, pageable);
+    }
+
+    @GetMapping("/assigned")
+    @PreAuthorize("hasRole('AGENT')")
+    public Page<TicketResponse> getAssignedTickets(
+            TicketFilterRequest filter,
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ticketService.findAssignedTickets(filter, pageable);
+    }
 
     // get by id
     @GetMapping("/{id}")
@@ -204,10 +232,4 @@ public class TicketController {
         return ResponseEntity.ok(TicketResponse.from(updated));
     }
 
-    @GetMapping("/summary")
-    @Operation(summary = "Get ticket count summary grouped by status based on user scope")
-    public ResponseEntity<TicketSummary> summary() {
-        User currentUser = currentUserProvider.getCurrentUser();
-        return ResponseEntity.ok(ticketQueryService.getSummary(currentUser));
-    }
 }

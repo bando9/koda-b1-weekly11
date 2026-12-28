@@ -30,13 +30,11 @@ public class CategoryService {
     private final AuditLogService auditLogService;
     private final CurrentUserProvider currentUserProvider;
 
-    @PreAuthorize("hasRole('ADMIN')")
     @Transactional(readOnly = true)
     public List<Category> findAll() {
         return categoryRepository.findAll();
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
     @Transactional(readOnly = true)
     public Optional<Category> findById(long id) {
         validateId(id);

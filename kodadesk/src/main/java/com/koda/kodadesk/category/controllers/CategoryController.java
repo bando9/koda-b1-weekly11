@@ -4,7 +4,6 @@ import java.net.URI;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,7 +64,6 @@ public class CategoryController {
 
     // create
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Create a new category (ADMIN only)")
     public ResponseEntity<CategoryResponse> create(@Valid @RequestBody CategoryRequest request) {
         var category = service.create(request);
@@ -79,7 +77,6 @@ public class CategoryController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Update category with ID (ADMIN only)")
     public ResponseEntity<CategoryResponse> update(
             @PathVariable("id") @Positive long id,

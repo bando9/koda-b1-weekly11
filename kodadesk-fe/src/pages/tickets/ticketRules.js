@@ -1,24 +1,87 @@
-export function getTicketPermissions(ticket) {
-  const { status, approvalStatus } = ticket;
+export function getTicketPermissions(ticket, userRoles = []) {
+  const { status, approvalStatus, assignee } = ticket;
+  const roles = userRoles.map((r) => String(r).toUpperCase());
 
-  const isClosed = status === "CLOSED";
-  //   const isCancelled = status === "CANCELLED";
-  const isResolved = status === "RESOLVED";
+  const isAgent = roles.includes("AGENT");
+  const isSupervisor = roles.includes("SUPERVISOR");
+  const isAdmin = roles.includes("ADMIN");
+  const isStaff = isAgent || isSupervisor || isAdmin;
+
   const isOpen = status === "OPEN";
   const isInProgress = status === "IN_PROGRESS";
+  const isOnHold = status === "ON_HOLD";
+  const isResolved = status === "RESOLVED";
+  const isClosed = status === "CLOSED";
+  const isAwaitingApproval = approvalStatus === "AWAITING_APPROVAL";
+  const isAssigned = Boolean(assignee && assignee !== "Unassigned");
 
   return {
-    canCancel: isOpen,
-    canReviewResolution: isResolved, // Reopen & Confirm Resolution
-    canReply: isOpen || isInProgress || isResolved,
+    // Navigasi back
+    backLink: isSupervisor
+      ? { to: "/team-tickets", label: "Team Tickets" }
+      : isAgent && !roles.includes("REQUESTER")
+        ? { to: "/assigned-tickets", label: "My Assigned Tickets" }
+        : { to: "/my-tickets", label: "My Tickets" },
+
+    // Aksi Requester & Supervisor
+    canCancel: isOpen && (!isAgent || isSupervisor),
+    canReviewResolution: !isAgent && !isSupervisor && isResolved,
+
+    // Aksi Supervisor
+    canAssignAgent: isSupervisor && isOpen && !isAssigned,
+    canReassignAgent: isSupervisor && isOpen && isAssigned,
+
+    // Aksi Agent
+    canStartWorking: isAgent && isOpen,
+    isStartWorkingDisabled: isAgent && isOpen && isAwaitingApproval,
+    canHold: isAgent && isInProgress,
+    canResolve: isAgent && isInProgress,
+    canContinue: isAgent && isOnHold,
+
+    // Conversation
+    canReply: isOpen || isInProgress || isOnHold || isResolved,
+    canAddInternalNote:
+      isStaff && (isOpen || isInProgress || isOnHold || isResolved),
+
+    // Visibility kartu kanan
+    showPendingReasonCard: isOnHold && Boolean(ticket.pendingReason),
     showResolutionCard:
       (isResolved || isClosed) && Boolean(ticket.resolutionSummary),
-    isApprovalBlocked: isOpen && approvalStatus === "AWAITING_APPROVAL",
   };
 }
 
-export function getTicketBanner(ticket) {
-  const { id, status, approvalStatus } = ticket;
+export function getTicketBanner(ticket, userRoles = []) {
+  const { id, status, approvalStatus, assignee } = ticket;
+  const roles = userRoles.map((r) => String(r).toUpperCase());
+  const isAgent = roles.includes("AGENT");
+  const isSupervisor = roles.includes("SUPERVISOR");
+
+  if (status === "CANCELLED") {
+    return {
+      variant: "danger",
+      message: "Ticket cancelled. No further workflow actions are available.",
+    };
+  }
+
+  if (
+    isSupervisor &&
+    status === "OPEN" &&
+    assignee &&
+    assignee !== "Unassigned"
+  ) {
+    return {
+      variant: "success",
+      message: `${assignee} was assigned to ${id}. The ticket remains Open.`,
+    };
+  }
+
+  if (isAgent && status === "OPEN" && approvalStatus === "AWAITING_APPROVAL") {
+    return {
+      variant: "warning",
+      message:
+        "Start Working is disabled while supervisor approval is pending.",
+    };
+  }
 
   if (status === "CLOSED") {
     return {
@@ -27,14 +90,24 @@ export function getTicketBanner(ticket) {
     };
   }
 
-  if (status === "OPEN" && approvalStatus === "AWAITING_APPROVAL") {
+  if (
+    !isAgent &&
+    !isSupervisor &&
+    status === "OPEN" &&
+    approvalStatus === "AWAITING_APPROVAL"
+  ) {
     return {
       variant: "info",
       message: `Ticket ${id} is open. Work is blocked until supervisor approval.`,
     };
   }
 
-  if (status === "OPEN" && approvalStatus === "NOT_REQUIRED") {
+  if (
+    !isAgent &&
+    !isSupervisor &&
+    status === "OPEN" &&
+    approvalStatus === "NOT_REQUIRED"
+  ) {
     return {
       variant: "info",
       message: `Ticket ${id} is open. IT Support will assign an agent.`,
@@ -93,6 +166,30 @@ export function getCancelModalCopy(ticket) {
 }
 
 export function getTicketActionModalConfig(actionType, ticket) {
+  if (actionType === "hold") {
+    return {
+      mode: "reason",
+      title: "Hold Ticket",
+      description: `Pause work on ${ticket.id}. The requester can see the reason.`,
+      label: "Pending Reason",
+      placeholder: "Waiting for the requester to confirm their device details.",
+      cancelLabel: "Back",
+      confirmLabel: "Place On Hold",
+    };
+  }
+
+  if (actionType === "resolve") {
+    return {
+      mode: "reason",
+      title: "Resolve Ticket",
+      description: `Summarize the work completed on ${ticket.id}. The requester will be asked to confirm the resolution.`,
+      label: "Resolution Summary",
+      placeholder: "Akses VPN berhasil dikonfigurasi dan koneksi telah diuji.",
+      cancelLabel: "Back",
+      confirmLabel: "Resolve Ticket",
+    };
+  }
+
   if (actionType === "cancel") {
     const copy = getCancelModalCopy(ticket);
     return {

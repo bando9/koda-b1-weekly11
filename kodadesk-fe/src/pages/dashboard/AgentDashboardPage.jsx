@@ -1,0 +1,294 @@
+import { Link, useNavigate } from "react-router";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  PlayCircle,
+  Ticket,
+} from "lucide-react";
+import { Card } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AppButton } from "@/components/shared/AppButton";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { useAuth } from "@/contexts/AuthContext";
+
+// Mock data sementara sesuai tampilan agent-assigned-work.png
+// Nanti tinggal diganti hasil fetch GET /api/tickets/assigned
+const MOCK_ASSIGNED_TICKETS = [
+  {
+    id: "KD-0502",
+    title: "Permintaan akses VPN",
+    category: "Access Request",
+    priority: "MEDIUM",
+    status: "RESOLVED",
+    approvalStatus: "APPROVED",
+    assignee: "Bayu",
+    updatedAt: "10:00",
+  },
+];
+
+export function AgentDashboardPage() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const displayName = user?.fullName || "Bayu";
+
+  const totalAssigned = MOCK_ASSIGNED_TICKETS.length;
+  const openCount = MOCK_ASSIGNED_TICKETS.filter(
+    (t) => t.status === "OPEN",
+  ).length;
+  const inProgressCount = MOCK_ASSIGNED_TICKETS.filter(
+    (t) => t.status === "IN_PROGRESS",
+  ).length;
+  const resolvedCount = MOCK_ASSIGNED_TICKETS.filter(
+    (t) => t.status === "RESOLVED",
+  ).length;
+
+  const formatStat = (value) => String(value).padStart(2, "0");
+
+  const stats = [
+    {
+      label: "My Assigned Tickets",
+      value: formatStat(totalAssigned),
+      icon: Ticket,
+    },
+    {
+      label: "Open",
+      value: formatStat(openCount),
+      icon: Ticket,
+    },
+    {
+      label: "In Progress",
+      value: formatStat(inProgressCount),
+      icon: PlayCircle,
+    },
+    {
+      label: "Resolved",
+      value: formatStat(resolvedCount),
+      icon: CheckCircle2,
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-page-heading text-text-primary">
+            Good morning, {displayName}.
+          </h1>
+          <p className="text-body text-text-secondary">
+            See what’s assigned to you and pick up where you left off.
+          </p>
+        </div>
+
+        <AppButton
+          variant="primary"
+          onClick={() => navigate("/assigned-tickets")}
+          className="w-full sm:w-auto"
+        >
+          View Assigned Tickets
+        </AppButton>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {stats.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Card
+              key={item.label}
+              className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-5 shadow-none"
+            >
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </div>
+
+              <div className="flex flex-col gap-0.5">
+                <span className="text-3xl font-bold tracking-tight text-text-primary">
+                  {item.value}
+                </span>
+                <span className="text-xs font-medium text-text-secondary">
+                  {item.label}
+                </span>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Assigned Ticket Queue Table */}
+      <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
+        <div className="flex items-start justify-between gap-4 px-6 py-5">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-section-heading text-text-primary">
+              Assigned ticket queue
+            </h2>
+            <p className="text-body text-text-secondary">
+              Only tickets assigned to your account.
+            </p>
+          </div>
+
+          <Link
+            to="/assigned-tickets"
+            className="shrink-0 text-sm font-semibold text-primary hover:underline"
+          >
+            View all
+          </Link>
+        </div>
+
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-y border-border bg-background/60 hover:bg-background/60">
+                <TableHead className="px-6 text-xs font-medium text-text-secondary">
+                  Ticket
+                </TableHead>
+                <TableHead className="text-xs font-medium text-text-secondary">
+                  Title
+                </TableHead>
+                <TableHead className="text-xs font-medium text-text-secondary">
+                  Category
+                </TableHead>
+                <TableHead className="text-xs font-medium text-text-secondary">
+                  Priority
+                </TableHead>
+                <TableHead className="text-xs font-medium text-text-secondary">
+                  Ticket Status
+                </TableHead>
+                <TableHead className="text-xs font-medium text-text-secondary">
+                  Approval Status
+                </TableHead>
+                <TableHead className="text-xs font-medium text-text-secondary">
+                  Assignee
+                </TableHead>
+                <TableHead className="px-6 text-right text-xs font-medium text-text-secondary">
+                  Updated (WIB)
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+
+            <TableBody>
+              {MOCK_ASSIGNED_TICKETS.map((ticket) => (
+                <TableRow
+                  key={ticket.id}
+                  className="border-b border-border transition-colors hover:bg-background/40"
+                >
+                  <TableCell className="px-6 py-4">
+                    <Link
+                      to={`/tickets/${ticket.id}`}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {ticket.id}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="py-4 font-medium text-text-primary">
+                    {ticket.title}
+                  </TableCell>
+                  <TableCell className="py-4 text-text-secondary">
+                    {ticket.category}
+                  </TableCell>
+                  <TableCell className="py-4">
+                    <StatusBadge status={ticket.priority} />
+                  </TableCell>
+                  <TableCell className="py-4">
+                    <StatusBadge status={ticket.status} />
+                  </TableCell>
+                  <TableCell className="py-4">
+                    <StatusBadge status={ticket.approvalStatus} />
+                  </TableCell>
+                  <TableCell className="py-4 text-text-secondary">
+                    {ticket.assignee}
+                  </TableCell>
+                  <TableCell className="px-6 py-4 text-right text-text-secondary">
+                    {ticket.updatedAt}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* Footer / Pagination */}
+        <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
+          <span>
+            Showing 1–{MOCK_ASSIGNED_TICKETS.length} of{" "}
+            {MOCK_ASSIGNED_TICKETS.length} · 22 Dec 2026
+          </span>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled
+              aria-label="Previous page"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft font-semibold text-primary">
+              1
+            </span>
+            <button
+              type="button"
+              disabled
+              aria-label="Next page"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Bottom Info Cards */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="flex flex-col justify-between gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
+          <div className="flex flex-col gap-1.5">
+            <h3 className="text-section-heading text-text-primary">
+              Queue context
+            </h3>
+            <p className="text-body leading-relaxed text-text-secondary">
+              This dashboard shows the post-resolution snapshot. The assigned
+              ticket’s earlier lifecycle is available in the demo.
+            </p>
+          </div>
+
+          <Link
+            to="/tickets/KD-0502"
+            className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          >
+            <span>Open workflow demo</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </Card>
+
+        <Card className="flex flex-col justify-between gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
+          <div className="flex flex-col gap-1.5">
+            <h3 className="text-section-heading text-text-primary">
+              Your scope
+            </h3>
+            <p className="text-body leading-relaxed text-text-secondary">
+              You only see tickets assigned to you. Internal notes are never
+              shared with the requester.
+            </p>
+          </div>
+
+          <Link
+            to="/assigned-tickets"
+            className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          >
+            <span>View assigned queue</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </Card>
+      </div>
+    </div>
+  );
+}

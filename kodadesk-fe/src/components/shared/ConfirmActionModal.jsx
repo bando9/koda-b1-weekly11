@@ -13,6 +13,7 @@ export function ConfirmActionModal({
   onOpenChange,
   title,
   description,
+  children = null,
   cancelLabel = "Back",
   confirmLabel = "Confirm",
   confirmVariant = "primary", // "primary" | "danger"
@@ -46,8 +47,11 @@ export function ConfirmActionModal({
           {description}
         </DialogDescription>
 
+        {/* Slot Opsional (TicketPreviewBox, callout conflict, dll.) */}
+        {children && <div className="mt-4 flex flex-col gap-3">{children}</div>}
+
         {/* Footer Buttons */}
-        <div className="mt-6 flex items-center justify-end gap-2.5">
+        <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-border pt-4">
           <AppButton
             type="button"
             variant="secondary"

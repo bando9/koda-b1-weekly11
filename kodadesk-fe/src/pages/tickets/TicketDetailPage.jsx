@@ -5,6 +5,7 @@ import {
   getTicketBanner,
   getTicketPermissions,
 } from "./ticketRules";
+import { useAuth } from "@/contexts/AuthContext";
 import { TicketDetailHeader } from "./components/TicketDetailHeader";
 import { TicketStatusBanner } from "./components/TicketStatusBanner";
 import { TicketDescriptionCard } from "./components/TicketDescriptionCard";
@@ -12,8 +13,12 @@ import { TicketConversationCard } from "./components/TicketConversationCard";
 import { TicketActivityCard } from "./components/TicketActivityCard";
 import { TicketInfoCard } from "./components/TicketInfoCard";
 import { TicketApprovalCard } from "./components/TicketApprovalCard";
+import { TicketPendingReasonCard } from "./components/TicketPendingReasonCard";
 import { TicketResolutionCard } from "./components/TicketResolutionCard";
 import { ConfirmActionModal } from "@/components/shared/ConfirmActionModal";
+import { ReasonActionModal } from "@/components/shared/ReasonActionModal";
+import { AssignAgentModal } from "@/components/shared/AssignAgentModal";
+import { TicketPreviewBox } from "@/components/shared/TicketPreviewBox";
 
 // Mock data sementara sesuai screenshot (nanti diganti GET /api/tickets/:id)
 const MOCK_TICKETS_MAP = {
@@ -122,49 +127,81 @@ const MOCK_TICKETS_MAP = {
 
 export function TicketDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const userRoles = user?.roles || [];
+
   const initialTicket = MOCK_TICKETS_MAP[id] || MOCK_TICKETS_MAP["KD-0502"];
   const [ticket, setTicket] = useState(initialTicket);
   const [activeModal, setActiveModal] = useState(null);
 
-  const permissions = getTicketPermissions(ticket);
-  const banner = getTicketBanner(ticket);
+  const permissions = getTicketPermissions(ticket, userRoles);
+  const banner = getTicketBanner(ticket, userRoles);
   const modalConfig = activeModal
     ? getTicketActionModalConfig(activeModal, ticket)
     : null;
 
-  const handleConfirmModalAction = () => {
+  const handleConfirmModalAction = (reasonText = "") => {
     if (activeModal === "cancel") {
       setTicket((prev) => ({ ...prev, status: "CANCELLED" }));
     } else if (activeModal === "reopen") {
       setTicket((prev) => ({ ...prev, status: "IN_PROGRESS" }));
     } else if (activeModal === "confirm") {
       setTicket((prev) => ({ ...prev, status: "CLOSED" }));
+    } else if (activeModal === "hold") {
+      setTicket((prev) => ({
+        ...prev,
+        status: "ON_HOLD",
+        pendingReason: reasonText,
+      }));
+    } else if (activeModal === "resolve") {
+      setTicket((prev) => ({
+        ...prev,
+        status: "RESOLVED",
+        resolutionSummary: reasonText,
+      }));
     }
     setActiveModal(null);
   };
 
-  const handleConfirmResolution = () => {
-    setTicket((prev) => ({
-      ...prev,
-      status: "CLOSED",
-    }));
+  // Aksi Agent
+  const handleStartWorking = () => {
+    setTicket((prev) => ({ ...prev, status: "IN_PROGRESS" }));
   };
 
-  const handleSendReply = (message) => {
+  const handleContinue = () => {
+    setTicket((prev) => ({ ...prev, status: "IN_PROGRESS" }));
+  };
+
+  const handleSendReply = (message, isInternal = false) => {
     setTicket((prev) => ({
       ...prev,
       comments: [
         ...prev.comments,
         {
           id: Date.now(),
-          author: prev.requester,
-          role: "Requester",
+          author: user?.fullName || prev.assignee || prev.requester,
+          role: isInternal ? "Agent" : "Requester",
           createdAt: "Just now",
           message,
-          isInternal: false,
+          isInternal,
         },
       ],
     }));
+  };
+
+  const handleAssignAgent = (agentName) => {
+    setTicket((prev) => ({
+      ...prev,
+      assignee: agentName,
+      activities: [
+        {
+          label: `Agent assigned · ${user?.fullName || "Dimas"}`,
+          time: "Just now",
+        },
+        ...prev.activities,
+      ],
+    }));
+    setActiveModal(null);
   };
 
   return (
@@ -174,7 +211,12 @@ export function TicketDetailPage() {
         permissions={permissions}
         onCancel={() => setActiveModal("cancel")}
         onReopen={() => setActiveModal("reopen")}
-        onConfirmResolution={handleConfirmResolution}
+        onConfirmResolution={() => setActiveModal("confirm")}
+        onStartWorking={handleStartWorking}
+        onHold={() => setActiveModal("hold")}
+        onResolve={() => setActiveModal("resolve")}
+        onContinue={handleContinue}
+        onAssignAgent={() => setActiveModal("assign")}
       />
 
       <TicketStatusBanner banner={banner} />
@@ -189,6 +231,7 @@ export function TicketDetailPage() {
           <TicketConversationCard
             comments={ticket.comments}
             canReply={permissions.canReply}
+            canAddInternalNote={permissions.canAddInternalNote}
             onSendReply={handleSendReply}
           />
           <TicketActivityCard activities={ticket.activities} />
@@ -198,13 +241,32 @@ export function TicketDetailPage() {
         <div className="flex flex-col gap-6">
           <TicketInfoCard ticket={ticket} />
           <TicketApprovalCard ticket={ticket} />
+          {permissions.showPendingReasonCard && (
+            <TicketPendingReasonCard reason={ticket.pendingReason} />
+          )}
           {permissions.showResolutionCard && (
             <TicketResolutionCard summary={ticket.resolutionSummary} />
           )}
         </div>
       </div>
 
-      {modalConfig && (
+      {modalConfig && modalConfig.mode === "reason" && (
+        <ReasonActionModal
+          open={Boolean(activeModal)}
+          onOpenChange={(open) => {
+            if (!open) setActiveModal(null);
+          }}
+          title={modalConfig.title}
+          description={modalConfig.description}
+          label={modalConfig.label}
+          placeholder={modalConfig.placeholder}
+          cancelLabel={modalConfig.cancelLabel}
+          confirmLabel={modalConfig.confirmLabel}
+          onConfirm={handleConfirmModalAction}
+        />
+      )}
+
+      {modalConfig && modalConfig.mode !== "reason" && (
         <ConfirmActionModal
           open={Boolean(activeModal)}
           onOpenChange={(open) => {
@@ -215,9 +277,29 @@ export function TicketDetailPage() {
           cancelLabel={modalConfig.cancelLabel}
           confirmLabel={modalConfig.confirmLabel}
           confirmVariant={modalConfig.confirmVariant}
-          onConfirm={handleConfirmModalAction}
-        />
+          onConfirm={() => handleConfirmModalAction()}
+        >
+          {activeModal === "cancel" && (
+            <TicketPreviewBox
+              id={ticket.id}
+              title={ticket.title}
+              meta={`${ticket.supportTeam} · ${ticket.status}`}
+            />
+          )}
+        </ConfirmActionModal>
       )}
+
+      <AssignAgentModal
+        open={activeModal === "assign"}
+        onOpenChange={(open) => {
+          if (!open) setActiveModal(null);
+        }}
+        ticketId={ticket.id}
+        ticketTitle={ticket.title}
+        supportTeam={ticket.supportTeam}
+        currentAssignee={ticket.assignee}
+        onConfirm={handleAssignAgent}
+      />
     </div>
   );
 }

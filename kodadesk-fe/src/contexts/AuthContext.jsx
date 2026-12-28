@@ -14,7 +14,7 @@ const MOCK_USERS = {
     id: 2,
     fullName: "Bayu",
     username: "bayu",
-    roles: ["REQUESTER", "AGENT"], // Contoh multi-role
+    roles: ["AGENT"], // Contoh multi-role
   },
   SUPERVISOR: {
     id: 3,
@@ -32,7 +32,7 @@ const MOCK_USERS = {
 
 // Ubah value di bawah ini untuk ganti role saat testing:
 // "REQUESTER" | "AGENT" | "SUPERVISOR" | "ADMIN" | null (belum login)
-const INITIAL_MOCK_ROLE = "REQUESTER";
+const INITIAL_MOCK_ROLE = "SUPERVISOR";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(

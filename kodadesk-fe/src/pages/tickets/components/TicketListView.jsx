@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ListFilter,
-  Plus,
   Search,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -47,54 +46,16 @@ const PRIORITY_OPTIONS = [
   { label: "Low", value: "LOW" },
 ];
 
-// Mock data sementara sesuai tampilan requester-my-tikets.png
-// Nanti tinggal diganti hasil fetch GET /api/tickets/me dengan query params filter
-const MOCK_TICKETS = [
-  {
-    id: "KD-0501",
-    title: "Laptop tidak menyala",
-    category: "Hardware Repair",
-    priority: "HIGH",
-    status: "OPEN",
-    approvalStatus: "NOT_REQUIRED",
-    assignee: "Unassigned",
-    updatedAt: "09:00",
-  },
-  {
-    id: "KD-0502",
-    title: "Permintaan akses VPN",
-    category: "Access Request",
-    priority: "MEDIUM",
-    status: "RESOLVED",
-    approvalStatus: "APPROVED",
-    assignee: "Bayu",
-    updatedAt: "10:00",
-  },
-  {
-    id: "KD-0503",
-    title: "Permintaan laptop baru",
-    category: "Asset Request",
-    priority: "MEDIUM",
-    status: "OPEN",
-    approvalStatus: "REJECTED",
-    assignee: "Unassigned",
-    updatedAt: "09:20",
-  },
-  {
-    id: "KD-0504",
-    title: "Permintaan akses ERP",
-    category: "Access Request",
-    priority: "MEDIUM",
-    status: "OPEN",
-    approvalStatus: "AWAITING_APPROVAL",
-    assignee: "Unassigned",
-    updatedAt: "09:30",
-  },
-];
-
-export function MyTicketsPage() {
-  const navigate = useNavigate();
-
+export function TicketListView({
+  title,
+  subtitle,
+  tableTitle,
+  tableSubtitle,
+  tickets = [],
+  headerAction = null,
+  onEmptyAction = null,
+  dateLabel = "22 Dec 2026",
+}) {
   const [activeStatus, setActiveStatus] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [approvalFilter, setApprovalFilter] = useState("ALL");
@@ -109,7 +70,7 @@ export function MyTicketsPage() {
   const filteredTickets = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return MOCK_TICKETS.filter((ticket) => {
+    return tickets.filter((ticket) => {
       if (activeStatus !== "ALL" && ticket.status !== activeStatus) {
         return false;
       }
@@ -131,7 +92,7 @@ export function MyTicketsPage() {
       }
       return true;
     });
-  }, [activeStatus, searchQuery, approvalFilter, priorityFilter]);
+  }, [tickets, activeStatus, searchQuery, approvalFilter, priorityFilter]);
 
   const handleClearFilters = () => {
     setActiveStatus("ALL");
@@ -145,20 +106,11 @@ export function MyTicketsPage() {
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
-          <h1 className="text-page-heading text-text-primary">My Tickets</h1>
-          <p className="text-body text-text-secondary">
-            Find and track requests you’ve submitted.
-          </p>
+          <h1 className="text-page-heading text-text-primary">{title}</h1>
+          <p className="text-body text-text-secondary">{subtitle}</p>
         </div>
 
-        <AppButton
-          variant="primary"
-          onClick={() => navigate("/tickets/new")}
-          className="w-full sm:w-auto"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Create Ticket</span>
-        </AppButton>
+        {headerAction && <div className="shrink-0">{headerAction}</div>}
       </div>
 
       {/* Filter Card */}
@@ -187,7 +139,6 @@ export function MyTicketsPage() {
 
         {/* Search & Filter Controls */}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          {/* Search Input */}
           <div className="relative min-w-0 flex-1">
             <Search
               className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-text-secondary"
@@ -243,7 +194,7 @@ export function MyTicketsPage() {
               />
             </div>
 
-            {/* Filters / Reset Button */}
+            {/* Filters / Clear Button */}
             <AppButton
               type="button"
               variant="secondary"
@@ -263,22 +214,16 @@ export function MyTicketsPage() {
       <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
         <div className="flex flex-col gap-0.5 px-6 py-5">
           <h2 className="text-section-heading text-text-primary">
-            All your tickets
+            {tableTitle}
           </h2>
-          <p className="text-body text-text-secondary">
-            Updates on tickets you submitted.
-          </p>
+          <p className="text-body text-text-secondary">{tableSubtitle}</p>
         </div>
 
         {filteredTickets.length === 0 ? (
           <div className="px-6 pb-6">
             <TicketStateCard
               state={hasActiveFilters ? "no-results" : "empty"}
-              onAction={
-                hasActiveFilters
-                  ? handleClearFilters
-                  : () => navigate("/tickets/new")
-              }
+              onAction={hasActiveFilters ? handleClearFilters : onEmptyAction}
             />
           </div>
         ) : (
@@ -358,8 +303,8 @@ export function MyTicketsPage() {
             {/* Table Footer / Pagination */}
             <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
               <span>
-                Showing 1–{filteredTickets.length} of {filteredTickets.length} ·
-                22 Dec 2026
+                Showing 1–{filteredTickets.length} of {filteredTickets.length} ·{" "}
+                {dateLabel}
               </span>
 
               <div className="flex items-center gap-1">

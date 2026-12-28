@@ -9,15 +9,23 @@ export function TicketDetailHeader({
   onCancel,
   onReopen,
   onConfirmResolution,
+  onStartWorking,
+  onHold,
+  onResolve,
+  onContinue,
+  onAssignAgent,
 }) {
+  const backTo = permissions.backLink?.to || "/my-tickets";
+  const backLabel = permissions.backLink?.label || "My Tickets";
+
   return (
     <div className="flex flex-col gap-3">
       <Link
-        to="/my-tickets"
+        to={backTo}
         className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-primary hover:underline"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        <span>My Tickets</span>
+        <span>{backLabel}</span>
       </Link>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -35,8 +43,9 @@ export function TicketDetailHeader({
           </div>
         </div>
 
-        {/* Tombol aksi dinamis */}
+        {/* Tombol aksi dinamis (Requester & Agent) */}
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          {/* Requester */}
           {permissions.canCancel && (
             <AppButton
               variant="danger"
@@ -56,6 +65,46 @@ export function TicketDetailHeader({
                 Confirm Resolution
               </AppButton>
             </>
+          )}
+
+          {/* Agent */}
+          {permissions.canStartWorking && (
+            <AppButton
+              variant="primary"
+              disabled={permissions.isStartWorkingDisabled}
+              onClick={onStartWorking}
+            >
+              Start Working
+            </AppButton>
+          )}
+
+          {permissions.canHold && (
+            <AppButton variant="secondary" onClick={onHold}>
+              Hold
+            </AppButton>
+          )}
+
+          {permissions.canResolve && (
+            <AppButton variant="primary" onClick={onResolve}>
+              Resolve
+            </AppButton>
+          )}
+
+          {permissions.canContinue && (
+            <AppButton variant="primary" onClick={onContinue}>
+              Continue
+            </AppButton>
+          )}
+
+          {permissions.canAssignAgent && (
+            <AppButton variant="primary" onClick={onAssignAgent}>
+              Assign Agent
+            </AppButton>
+          )}
+          {permissions.canReassignAgent && (
+            <AppButton variant="primary" onClick={onAssignAgent}>
+              Reassign Agent
+            </AppButton>
           )}
         </div>
       </div>

@@ -1,118 +1,21 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { ArrowLeft, Clock, Download, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { AppButton } from "@/components/shared/AppButton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { ConfirmActionModal } from "@/components/shared/ConfirmActionModal";
 import { ReasonActionModal } from "@/components/shared/ReasonActionModal";
 import { TicketStatusBanner } from "@/pages/tickets/components/TicketStatusBanner";
 import { TicketConversationCard } from "@/pages/tickets/components/TicketConversationCard";
 import { useAuth } from "@/contexts/AuthContext";
+import { ticketApi } from "@/services/ticketApi";
+import { approvalApi } from "@/services/approvalApi";
+import { formatDateTimeWIB } from "@/lib/dateFormat";
 import { getApprovalBanner, getApprovalPermissions } from "./approvalRules";
 import { ApprovalStatusCard } from "./components/ApprovalStatusCard";
 import { TicketPreviewBox } from "@/components/shared/TicketPreviewBox";
-
-// Mock data sementara sesuai screenshot
-const MOCK_APPROVAL_DETAILS = {
-  "KD-0504": {
-    id: "KD-0504",
-    approvalNumber: 3,
-    title: "Permintaan akses ERP",
-    ticketStatus: "OPEN",
-    approvalStatus: "AWAITING_APPROVAL",
-    priority: "MEDIUM",
-    requester: "Rani",
-    category: "Access Request",
-    ticketType: "Service Request",
-    supportTeam: "IT Support",
-    assignee: "Unassigned",
-    createdAt: "22 Dec, 09:30 WIB",
-    updatedAt: "22 Dec, 09:30 WIB",
-    description:
-      "Saya membutuhkan akses ERP untuk memeriksa dan mencatat transaksi operasional tim.",
-    attachments: [],
-    comments: [],
-    approval: { requestedBy: "Rani", requestedAt: "22 Dec, 09:30 WIB" },
-    activities: [
-      { label: "Approval requested · Rani", time: "22 Dec, 09:30 WIB" },
-    ],
-  },
-  "KD-0503": {
-    id: "KD-0503",
-    approvalNumber: 2,
-    title: "Permintaan laptop baru",
-    ticketStatus: "OPEN",
-    approvalStatus: "REJECTED",
-    priority: "MEDIUM",
-    requester: "Rani",
-    category: "Access Request",
-    ticketType: "Service Request",
-    supportTeam: "IT Support",
-    assignee: "Unassigned",
-    createdAt: "22 Dec, 09:05 WIB",
-    updatedAt: "22 Dec, 09:20 WIB",
-    description:
-      "Saya mengajukan permintaan laptop baru untuk menunjang pekerjaan sehari-hari.",
-    attachments: [],
-    comments: [],
-    approval: {
-      decidedBy: "Dimas",
-      decidedAt: "22 Dec, 09:20 WIB",
-      reason: "Laptop existing masih layak digunakan.",
-    },
-    activities: [
-      { label: "Rejected · Dimas", time: "22 Dec 2026 · 09:20 WIB" },
-      { label: "Approval requested · Rani", time: "22 Dec, 09:05 WIB" },
-    ],
-  },
-  "KD-0502": {
-    id: "KD-0502",
-    approvalNumber: 1,
-    title: "Permintaan akses VPN",
-    ticketStatus: "RESOLVED",
-    approvalStatus: "APPROVED",
-    priority: "MEDIUM",
-    requester: "Rani",
-    category: "Access Request",
-    ticketType: "Service Request",
-    supportTeam: "IT Support",
-    assignee: "Bayu",
-    createdAt: "22 Dec, 09:00 WIB",
-    updatedAt: "22 Dec, 10:00 WIB",
-    description:
-      "Saya membutuhkan akses VPN agar dapat terhubung ke jaringan perusahaan saat bekerja dari rumah.",
-    attachments: [{ id: 1, name: "vpn-request.pdf", size: "240 KB" }],
-    comments: [
-      {
-        id: 1,
-        author: "Bayu",
-        role: "Agent",
-        createdAt: "22 Dec 2026, 10:00 WIB",
-        message:
-          "Akses VPN telah dikonfigurasi. Silakan lakukan pengecekan kembali.",
-        isInternal: false,
-      },
-      {
-        id: 2,
-        author: "Bayu",
-        role: "Agent",
-        createdAt: "22 Dec 2026, 09:50 WIB",
-        message: "Permission VPN telah diverifikasi sesuai policy internal.",
-        isInternal: true,
-      },
-    ],
-    approval: { decidedBy: "Dimas", decidedAt: "22 Dec, 09:10 WIB" },
-    resolutionSummary:
-      "Akses VPN berhasil dikonfigurasi dan koneksi telah diuji.",
-    activities: [
-      { label: "Resolved · Bayu", time: "22 Dec 2026 · 10:00 WIB" },
-      { label: "Agent assigned · Dimas", time: "22 Dec 2026 · 09:15 WIB" },
-      { label: "Approval approved · Dimas", time: "22 Dec 2026 · 09:10 WIB" },
-      { label: "Ticket created · Rani", time: "22 Dec 2026 · 09:00 WIB" },
-    ],
-  },
-};
 
 const PRIORITY_TEXT_MAP = {
   HIGH: "High priority",
@@ -123,61 +26,243 @@ const PRIORITY_TEXT_MAP = {
 const TICKET_STATUS_TEXT_MAP = {
   OPEN: "Open",
   IN_PROGRESS: "In Progress",
-  ON_HOLD: "On Hold",
+  PENDING: "On Hold",
   RESOLVED: "Resolved",
   CLOSED: "Closed",
+  CANCELLED: "Cancelled",
 };
 
+function normalizeApprovalStatus(status) {
+  if (!status) return "NOT_REQUIRED";
+  const upper = String(status).toUpperCase();
+  if (upper === "PENDING") return "AWAITING_APPROVAL";
+  return upper;
+}
+
+function normalizeApprovalDetail(ticket, approval, comments, histories) {
+  const commentList = Array.isArray(comments)
+    ? comments
+    : comments?.content || comments?.data || [];
+  const historyList = Array.isArray(histories)
+    ? histories
+    : histories?.content || histories?.data || [];
+
+  const requesterName =
+    ticket?.requester?.fullName ||
+    ticket?.requester?.name ||
+    ticket?.requester ||
+    "—";
+
+  const decidedByName =
+    approval?.decidedBy?.fullName ||
+    approval?.decidedByName ||
+    approval?.approver?.fullName ||
+    approval?.decidedBy ||
+    null;
+
+  return {
+    id: ticket.id,
+    ticketNumber: ticket.ticketNumber || String(ticket.id),
+    approvalNumber: approval?.id || ticket.id,
+    version: ticket.version,
+    approvalVersion: approval?.version ?? ticket.version,
+    title: ticket.title,
+    ticketStatus: ticket.status,
+    approvalStatus: normalizeApprovalStatus(
+      approval?.status || ticket.approvalStatus,
+    ),
+    priority: ticket.priority,
+    requester: requesterName,
+    category: ticket.category?.name || ticket.category || "—",
+    ticketType: ticket.ticketType || "—",
+    supportTeam: ticket.supportTeam?.name || ticket.supportTeam || "—",
+    assignee:
+      ticket.assignee?.fullName ||
+      ticket.assignee?.name ||
+      ticket.assignee ||
+      "Unassigned",
+    createdAt: formatDateTimeWIB(ticket.createdAt),
+    updatedAt: formatDateTimeWIB(ticket.updatedAt),
+    description: ticket.description || "",
+    attachments: Array.isArray(ticket.attachments) ? ticket.attachments : [],
+    comments: commentList.map((c) => ({
+      id: c.id,
+      author:
+        c.authorFullName ||
+        c.author?.fullName ||
+        c.authorUsername ||
+        c.authorName ||
+        "User",
+      role: c.authorRole || c.role || "User",
+      createdAt: formatDateTimeWIB(c.createdAt),
+      message: c.content || c.message || c.body || "",
+      isInternal: Boolean(c.isInternal ?? c.internal),
+    })),
+    approval: {
+      requestedBy: requesterName,
+      requestedAt: formatDateTimeWIB(approval?.createdAt || ticket.createdAt),
+      decidedBy: decidedByName,
+      decidedAt: approval?.decidedAt
+        ? formatDateTimeWIB(approval.decidedAt)
+        : null,
+      reason: approval?.reason || approval?.rejectionReason || null,
+    },
+    activities: historyList.map((h) => ({
+      id: h.id,
+      label:
+        h.description ||
+        h.note ||
+        `${h.action || h.eventType || "Updated"}${
+          h.actorFullName || h.actor?.fullName
+            ? ` · ${h.actorFullName || h.actor?.fullName}`
+            : ""
+        }`,
+      time: formatDateTimeWIB(h.createdAt || h.timestamp),
+    })),
+  };
+}
+
 export function ApprovalDetailPage() {
-  const { id } = useParams();
+  const { id } = useParams(); // ticketId
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const initialRequest =
-    MOCK_APPROVAL_DETAILS[id] || MOCK_APPROVAL_DETAILS["KD-0504"];
-  const [request, setRequest] = useState(initialRequest);
+  const [request, setRequest] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [isActionLoading, setIsActionLoading] = useState(false);
   const [activeModal, setActiveModal] = useState(null); // "approve" | "reject" | null
+
+  const fetchApprovalData = useCallback(async () => {
+    const [ticketRes, approvalRes, commentsRes, historiesRes] =
+      await Promise.all([
+        ticketApi.getTicketById(id),
+        approvalApi.getByTicketId(id).catch(() => null),
+        ticketApi.getTicketComments(id).catch(() => []),
+        ticketApi.getTicketHistories(id).catch(() => []),
+      ]);
+
+    return normalizeApprovalDetail(
+      ticketRes,
+      approvalRes,
+      commentsRes,
+      historiesRes,
+    );
+  }, [id]);
+
+  const reload = useCallback(async () => {
+    setLoadError("");
+    try {
+      const merged = await fetchApprovalData();
+      setRequest(merged);
+    } catch (err) {
+      setLoadError(err?.message || "Failed to load approval details.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fetchApprovalData]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const merged = await fetchApprovalData();
+        if (!cancelled) {
+          setRequest(merged);
+          setLoadError("");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err?.message || "Failed to load approval details.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchApprovalData]);
+
+  const handleConfirmApprove = async () => {
+    if (!request) return;
+    setIsActionLoading(true);
+    setActionError("");
+    try {
+      await approvalApi.approve(request.id, {
+        version: request.approvalVersion,
+      });
+      await reload();
+      setActiveModal(null);
+    } catch (err) {
+      setActionError(err?.message || "Failed to approve request.");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleConfirmReject = async (reason) => {
+    if (!request) return;
+    setIsActionLoading(true);
+    setActionError("");
+    try {
+      await approvalApi.reject(request.id, {
+        reason,
+        version: request.approvalVersion,
+      });
+      await reload();
+      setActiveModal(null);
+    } catch (err) {
+      setActionError(err?.message || "Failed to reject request.");
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading approval details...
+      </div>
+    );
+  }
+
+  if (loadError || !request) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Link
+          to="/approvals"
+          className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Approval Requests</span>
+        </Link>
+        <StatusBanner variant="error" className="flex w-full">
+          {loadError || "Approval request not found."}
+        </StatusBanner>
+      </div>
+    );
+  }
 
   const permissions = getApprovalPermissions(request, user);
   const banner = getApprovalBanner(request, user);
-
-  const deciderName = user?.fullName || "Dimas";
-
-  const handleConfirmApprove = () => {
-    const nowLabel = "22 Dec, 10:20 WIB";
-    setRequest((prev) => ({
-      ...prev,
-      approvalStatus: "APPROVED",
-      updatedAt: nowLabel,
-      approval: { decidedBy: deciderName, decidedAt: nowLabel },
-      activities: [
-        { label: `Approved · ${deciderName}`, time: "22 Dec 2026 · 10:20 WIB" },
-        ...prev.activities,
-      ],
-    }));
-    setActiveModal(null);
-  };
-
-  const handleConfirmReject = (reason) => {
-    const nowLabel = "22 Dec, 10:20 WIB";
-    setRequest((prev) => ({
-      ...prev,
-      approvalStatus: "REJECTED",
-      updatedAt: nowLabel,
-      approval: { decidedBy: deciderName, decidedAt: nowLabel, reason },
-      activities: [
-        { label: `Rejected · ${deciderName}`, time: "22 Dec 2026 · 10:20 WIB" },
-        ...prev.activities,
-      ],
-    }));
-    setActiveModal(null);
-  };
-
+  const deciderName =
+    request.approval?.decidedBy || user?.fullName || "Supervisor";
   const ticketStatusLabel =
     TICKET_STATUS_TEXT_MAP[request.ticketStatus] || request.ticketStatus;
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
+      {actionError && (
+        <StatusBanner variant="error" className="flex w-full">
+          {actionError}
+        </StatusBanner>
+      )}
+
       {/* --- MOBILE VIEW --- */}
       <div className="flex flex-col gap-4 md:hidden">
         <Link
@@ -193,14 +278,16 @@ export function ApprovalDetailPage() {
             Approval Detail
           </h1>
           <p className="text-body text-text-secondary">
-            {request.supportTeam} · Approval #{request.approvalNumber || 3}
+            {request.supportTeam} · Approval #{request.approvalNumber}
           </p>
         </div>
 
         {/* Summary Card */}
         <Card className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-4 shadow-none">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-primary">{request.id}</span>
+            <span className="font-semibold text-primary">
+              {request.ticketNumber}
+            </span>
             <span className="text-text-secondary">{request.category}</span>
           </div>
 
@@ -249,7 +336,7 @@ export function ApprovalDetailPage() {
             <AppButton
               variant="primary"
               className="w-full"
-              disabled={!permissions.canApprove}
+              disabled={!permissions.canApprove || isActionLoading}
               onClick={() => setActiveModal("approve")}
             >
               Approve
@@ -257,6 +344,7 @@ export function ApprovalDetailPage() {
             <AppButton
               variant="danger"
               className="w-full"
+              disabled={isActionLoading}
               onClick={() => setActiveModal("reject")}
             >
               Reject
@@ -266,16 +354,16 @@ export function ApprovalDetailPage() {
           <div className="rounded-control border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-800">
             <p className="font-semibold">Approved</p>
             <p className="mt-0.5 text-xs text-emerald-700">
-              Decision recorded by {request.approval?.decidedBy || deciderName}.
-              Ticket status remains {ticketStatusLabel}.
+              Decision recorded by {deciderName}. Ticket status remains{" "}
+              {ticketStatusLabel}.
             </p>
           </div>
         ) : request.approvalStatus === "REJECTED" ? (
           <div className="rounded-control border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-800">
             <p className="font-semibold">Rejected</p>
             <p className="mt-0.5 text-xs text-red-700">
-              Decision recorded by {request.approval?.decidedBy || deciderName}.
-              Ticket status remains {ticketStatusLabel}.
+              Decision recorded by {deciderName}. Ticket status remains{" "}
+              {ticketStatusLabel}.
             </p>
           </div>
         ) : null}
@@ -287,7 +375,7 @@ export function ApprovalDetailPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold tracking-wider text-primary uppercase">
-              APPROVAL REQUEST / {request.id}
+              APPROVAL REQUEST / {request.ticketNumber}
             </span>
             <h1 className="text-page-heading text-text-primary">
               {request.title}
@@ -313,13 +401,14 @@ export function ApprovalDetailPage() {
               <>
                 <AppButton
                   variant="secondary"
+                  disabled={isActionLoading}
                   onClick={() => setActiveModal("reject")}
                 >
                   Reject
                 </AppButton>
                 <AppButton
                   variant="primary"
-                  disabled={!permissions.canApprove}
+                  disabled={!permissions.canApprove || isActionLoading}
                   onClick={() => setActiveModal("approve")}
                 >
                   Approve
@@ -352,7 +441,7 @@ export function ApprovalDetailPage() {
                 {request.description}
               </p>
 
-              {request.attachments?.length > 0 && (
+              {request.attachments.length > 0 && (
                 <div className="flex flex-col gap-2">
                   {request.attachments.map((file) => (
                     <div
@@ -401,26 +490,32 @@ export function ApprovalDetailPage() {
                 </p>
               </div>
 
-              <div className="flex flex-col divide-y divide-border">
-                {request.activities.map((item, idx) => (
-                  <div
-                    key={`${item.label}-${idx}`}
-                    className="flex items-center justify-between gap-4 py-3 first:pt-1 last:pb-0"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              {request.activities.length === 0 ? (
+                <p className="text-sm text-text-secondary">
+                  No activity recorded yet.
+                </p>
+              ) : (
+                <div className="flex flex-col divide-y divide-border">
+                  {request.activities.map((item, idx) => (
+                    <div
+                      key={item.id || `${item.label}-${idx}`}
+                      className="flex items-center justify-between gap-4 py-3 first:pt-1 last:pb-0"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        </div>
+                        <span className="text-sm font-medium text-text-primary">
+                          {item.label}
+                        </span>
                       </div>
-                      <span className="text-sm font-medium text-text-primary">
-                        {item.label}
+                      <span className="shrink-0 text-xs text-text-secondary">
+                        {item.time}
                       </span>
                     </div>
-                    <span className="shrink-0 text-xs text-text-secondary">
-                      {item.time}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </Card>
           </div>
 
@@ -472,7 +567,7 @@ export function ApprovalDetailPage() {
         onConfirm={handleConfirmApprove}
       >
         <TicketPreviewBox
-          id={request.id}
+          id={request.ticketNumber}
           title={request.title}
           meta={`${request.requester} · ${request.category} · ${request.supportTeam}`}
         />
@@ -482,7 +577,7 @@ export function ApprovalDetailPage() {
         </p>
       </ConfirmActionModal>
 
-      {/* Modal Reject (menggunakan ReasonActionModal) */}
+      {/* Modal Reject */}
       <ReasonActionModal
         open={activeModal === "reject"}
         onOpenChange={(open) => {
@@ -498,7 +593,7 @@ export function ApprovalDetailPage() {
         onConfirm={handleConfirmReject}
       >
         <TicketPreviewBox
-          id={request.id}
+          id={request.ticketNumber}
           title={request.title}
           meta={`${request.requester} · ${request.category} · ${request.supportTeam}`}
         />

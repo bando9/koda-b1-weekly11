@@ -9,7 +9,7 @@ export function getTicketPermissions(ticket, userRoles = []) {
 
   const isOpen = status === "OPEN";
   const isInProgress = status === "IN_PROGRESS";
-  const isOnHold = status === "ON_HOLD";
+  const isOnHold = status === "PENDING";
   const isResolved = status === "RESOLVED";
   const isClosed = status === "CLOSED";
   const isAwaitingApproval = approvalStatus === "AWAITING_APPROVAL";
@@ -51,7 +51,7 @@ export function getTicketPermissions(ticket, userRoles = []) {
 }
 
 export function getTicketBanner(ticket, userRoles = []) {
-  const { id, status, approvalStatus, assignee } = ticket;
+  const { id, status, approvalStatus, assignee, ticketNumber } = ticket;
   const roles = userRoles.map((r) => String(r).toUpperCase());
   const isAgent = roles.includes("AGENT");
   const isSupervisor = roles.includes("SUPERVISOR");
@@ -71,7 +71,7 @@ export function getTicketBanner(ticket, userRoles = []) {
   ) {
     return {
       variant: "success",
-      message: `${assignee} was assigned to ${id}. The ticket remains Open.`,
+      message: `${assignee} was assigned to ${ticketNumber}. The ticket remains Open.`,
     };
   }
 
@@ -148,20 +148,20 @@ export function getCancelModalCopy(ticket) {
   if (ticket.approvalStatus === "AWAITING_APPROVAL") {
     return {
       title: `Cancel ${ticket.category || "Request"}`,
-      description: `Cancel ${ticket.id}? Its approval will no longer be actionable.`,
+      description: `Cancel ${ticket.ticketNumber}? Its approval will no longer be actionable.`,
     };
   }
 
   if (ticket.category === "Asset Request") {
     return {
       title: "Cancel Laptop Request",
-      description: `Cancel ${ticket.id}? This ticket cannot be worked on after it is cancelled.`,
+      description: `Cancel ${ticket.ticketNumber}? This ticket cannot be worked on after it is cancelled.`,
     };
   }
 
   return {
     title: "Cancel Ticket",
-    description: `Cancel ${ticket.id}? This ticket can’t be worked on after it’s cancelled.`,
+    description: `Cancel ${ticket.ticketNumber}? This ticket can’t be worked on after it’s cancelled.`,
   };
 }
 
@@ -170,7 +170,7 @@ export function getTicketActionModalConfig(actionType, ticket) {
     return {
       mode: "reason",
       title: "Hold Ticket",
-      description: `Pause work on ${ticket.id}. The requester can see the reason.`,
+      description: `Pause work on ${ticket.ticketNumber}. The requester can see the reason.`,
       label: "Pending Reason",
       placeholder: "Waiting for the requester to confirm their device details.",
       cancelLabel: "Back",
@@ -182,7 +182,7 @@ export function getTicketActionModalConfig(actionType, ticket) {
     return {
       mode: "reason",
       title: "Resolve Ticket",
-      description: `Summarize the work completed on ${ticket.id}. The requester will be asked to confirm the resolution.`,
+      description: `Summarize the work completed on ${ticket.ticketNumber}. The requester will be asked to confirm the resolution.`,
       label: "Resolution Summary",
       placeholder: "Akses VPN berhasil dikonfigurasi dan koneksi telah diuji.",
       cancelLabel: "Back",
@@ -203,7 +203,7 @@ export function getTicketActionModalConfig(actionType, ticket) {
   if (actionType === "reopen") {
     return {
       title: "Reopen Ticket",
-      description: `Reopen ${ticket.id} if the issue still isn’t working. This returns it to In Progress.`,
+      description: `Reopen ${ticket.ticketNumber} if the issue still isn’t working. This returns it to In Progress.`,
       cancelLabel: "Back",
       confirmLabel: "Reopen Ticket",
       confirmVariant: "primary",
@@ -213,7 +213,7 @@ export function getTicketActionModalConfig(actionType, ticket) {
   if (actionType === "confirm") {
     return {
       title: "Confirm Resolution",
-      description: `Confirm that the resolution is working. ${ticket.id} will be closed.`,
+      description: `Confirm that the resolution is working. ${ticket.ticketNumber} will be closed.`,
       cancelLabel: "Back",
       confirmLabel: "Confirm Resolution",
       confirmVariant: "primary",

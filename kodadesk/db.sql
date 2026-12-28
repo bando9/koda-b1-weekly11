@@ -15,9 +15,9 @@ select * from notifications;
 select * from audit_logs;
 select * from ticket_approvals;
 
-UPDATE user_roles 
-SET role_id = 4
-where user_id = 9;
+UPDATE users
+SET username = 'req.test'
+where id = 14;
 
 
 delete from tickets where id = 3;

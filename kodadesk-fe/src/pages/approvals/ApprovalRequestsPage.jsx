@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   ArrowRight,
@@ -18,6 +18,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { ticketApi } from "@/services/ticketApi";
+import { approvalApi } from "@/services/approvalApi";
+import { formatDateTimeWIB } from "@/lib/dateFormat";
 import { cn } from "@/lib/utils";
 
 const STATUS_TABS = [
@@ -32,74 +36,129 @@ const MOBILE_STATUS_TABS = [
   { label: "All", value: "ALL" },
 ];
 
-const CATEGORY_OPTIONS = [
-  { label: "Category", value: "ALL" },
-  { label: "Access Request", value: "Access Request" },
-  { label: "Asset Request", value: "Asset Request" },
-];
-
 const PRIORITY_TEXT_MAP = {
   HIGH: "High priority",
   MEDIUM: "Medium priority",
   LOW: "Low priority",
 };
 
-// Mock data sementara sesuai screenshot
-// Nanti tinggal diganti fetch GET /api/approvals
-const MOCK_APPROVAL_REQUESTS = [
-  {
-    id: "KD-0504",
-    title: "Permintaan akses ERP",
-    requester: "Rani",
-    category: "Access Request",
-    supportTeam: "IT Support",
-    priority: "MEDIUM",
-    assignee: "Unassigned",
-    approvalStatus: "AWAITING_APPROVAL",
-    ticketStatus: "OPEN",
-    requestedAt: "22 Dec, 09:30 WIB",
-    decidedBy: null,
-    decidedAt: null,
-  },
-  {
-    id: "KD-0503",
-    title: "Permintaan laptop baru",
-    requester: "Rani",
-    category: "Asset Request",
-    supportTeam: "IT Support",
-    priority: "MEDIUM",
-    assignee: "Unassigned",
-    approvalStatus: "REJECTED",
-    ticketStatus: "OPEN",
-    requestedAt: "22 Dec, 09:05 WIB",
-    decidedBy: "Dimas",
-    decidedAt: "09:20 WIB",
-  },
-  {
-    id: "KD-0502",
-    title: "Permintaan akses VPN",
-    requester: "Rani",
-    category: "Access Request",
-    supportTeam: "IT Support",
-    priority: "MEDIUM",
-    assignee: "Bayu",
-    approvalStatus: "APPROVED",
-    ticketStatus: "RESOLVED",
-    requestedAt: "22 Dec, 09:00 WIB",
-    decidedBy: "Dimas",
-    decidedAt: "09:10 WIB",
-  },
-];
+function normalizeApprovalStatus(status) {
+  if (!status) return "NOT_REQUIRED";
+  const upper = String(status).toUpperCase();
+  if (upper === "PENDING") return "AWAITING_APPROVAL";
+  return upper;
+}
 
 export function ApprovalRequestsPage() {
+  const [requests, setRequests] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [activeTab, setActiveTab] = useState("AWAITING_APPROVAL");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadApprovals = async () => {
+      try {
+        const res = await ticketApi.getTeamTickets({ page: 1, size: 50 });
+        if (cancelled) return;
+
+        const ticketList = Array.isArray(res)
+          ? res
+          : res?.content || res?.items || [];
+
+        const enriched = await Promise.all(
+          ticketList.map(async (ticket) => {
+            const approval = await approvalApi
+              .getByTicketId(ticket.id)
+              .catch(() => null);
+
+            if (
+              !approval &&
+              (!ticket.approvalStatus ||
+                ticket.approvalStatus === "NOT_REQUIRED")
+            ) {
+              return null;
+            }
+
+            const approvalStatus = normalizeApprovalStatus(
+              approval?.status || ticket.approvalStatus,
+            );
+
+            if (approvalStatus === "NOT_REQUIRED") return null;
+
+            return {
+              id: ticket.id,
+              ticketNumber: ticket.ticketNumber || String(ticket.id),
+              title: ticket.title,
+              requester:
+                ticket.requester?.fullName ||
+                ticket.requester?.name ||
+                ticket.requester ||
+                "—",
+              category: ticket.category?.name || ticket.category || "—",
+              supportTeam:
+                ticket.supportTeam?.name || ticket.supportTeam || "—",
+              priority: ticket.priority,
+              assignee:
+                ticket.assignee?.fullName ||
+                ticket.assignee?.name ||
+                ticket.assignee ||
+                "Unassigned",
+              approvalStatus,
+              ticketStatus: ticket.status,
+              requestedAt: formatDateTimeWIB(
+                approval?.createdAt || ticket.createdAt,
+              ),
+              decidedBy:
+                approval?.decidedBy?.fullName ||
+                approval?.decidedByName ||
+                approval?.approver?.fullName ||
+                approval?.decidedBy ||
+                null,
+              decidedAt: approval?.decidedAt
+                ? formatDateTimeWIB(approval.decidedAt)
+                : null,
+            };
+          }),
+        );
+
+        if (!cancelled) {
+          setRequests(enriched.filter(Boolean));
+          setError("");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load approval requests.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    loadApprovals();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const categoryOptions = useMemo(() => {
+    const unique = Array.from(
+      new Set(requests.map((r) => r.category).filter(Boolean)),
+    );
+    return [
+      { label: "Category", value: "ALL" },
+      ...unique.map((cat) => ({ label: cat, value: cat })),
+    ];
+  }, [requests]);
+
   const filteredRequests = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return MOCK_APPROVAL_REQUESTS.filter((item) => {
+    return requests.filter((item) => {
       if (activeTab !== "ALL" && item.approvalStatus !== activeTab) {
         return false;
       }
@@ -108,22 +167,38 @@ export function ApprovalRequestsPage() {
       }
       if (
         query &&
-        !item.id.toLowerCase().includes(query) &&
-        !item.title.toLowerCase().includes(query)
+        !String(item.ticketNumber).toLowerCase().includes(query) &&
+        !String(item.title || "")
+          .toLowerCase()
+          .includes(query)
       ) {
         return false;
       }
       return true;
     });
-  }, [activeTab, searchQuery, categoryFilter]);
+  }, [requests, activeTab, searchQuery, categoryFilter]);
 
   const handleResetFilters = () => {
     setSearchQuery("");
     setCategoryFilter("ALL");
   };
 
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading approval requests...
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-5 md:gap-6">
+      {error && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error}
+        </StatusBanner>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col gap-1">
         <span className="hidden text-xs font-semibold tracking-wider text-primary uppercase md:block">
@@ -133,7 +208,7 @@ export function ApprovalRequestsPage() {
           Approval Requests
         </h1>
         <p className="text-body text-text-secondary">
-          <span className="md:hidden">Review requests for IT Support.</span>
+          <span className="md:hidden">Review requests for your team.</span>
           <span className="hidden md:inline">
             Review requests in your support team. Ticket and approval statuses
             are shown separately.
@@ -189,7 +264,7 @@ export function ApprovalRequestsPage() {
                 onChange={(e) => setCategoryFilter(e.target.value)}
                 className="h-10 appearance-none rounded-control border border-border bg-surface pr-8 pl-3.5 text-sm font-medium text-text-primary outline-none transition-colors hover:bg-background focus:border-primary"
               >
-                {CATEGORY_OPTIONS.map((opt) => (
+                {categoryOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -201,23 +276,13 @@ export function ApprovalRequestsPage() {
               />
             </div>
 
-            <div className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3.5 text-sm font-medium text-text-primary">
-              <span>IT Support</span>
-              <ChevronDown className="h-4 w-4 text-text-secondary" />
-            </div>
-
-            <div className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3.5 text-sm font-medium text-text-primary">
-              <span>Date range</span>
-              <ChevronDown className="h-4 w-4 text-text-secondary" />
-            </div>
-
             <button
               type="button"
               onClick={handleResetFilters}
               className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3.5 text-sm font-medium text-text-primary transition-colors hover:bg-background"
             >
               <ListFilter className="h-4 w-4 text-text-secondary" />
-              <span>Filters</span>
+              <span>Clear</span>
             </button>
           </div>
         </div>
@@ -255,7 +320,7 @@ export function ApprovalRequestsPage() {
           </h2>
           <p className="text-body text-text-secondary">
             {activeTab === "AWAITING_APPROVAL"
-              ? "There are no actionable requests for IT Support."
+              ? "There are no actionable requests for your team."
               : "Try adjusting your search or filter criteria."}
           </p>
           <button
@@ -280,7 +345,9 @@ export function ApprovalRequestsPage() {
                 className="flex flex-col gap-2 rounded-surface border border-border bg-surface p-4 transition-colors hover:bg-background/40"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-primary">{item.id}</span>
+                  <span className="font-semibold text-primary">
+                    {item.ticketNumber}
+                  </span>
                   <span className="text-text-secondary">{item.category}</span>
                 </div>
 
@@ -295,7 +362,7 @@ export function ApprovalRequestsPage() {
 
                 <p className="text-xs text-text-secondary">
                   {PRIORITY_TEXT_MAP[item.priority] || item.priority} ·{" "}
-                  {item.assignee || "Unassigned"}
+                  {item.assignee}
                 </p>
               </Link>
             ))}
@@ -350,7 +417,7 @@ export function ApprovalRequestsPage() {
                               to={`/approvals/${item.id}`}
                               className="text-xs font-semibold text-primary hover:underline"
                             >
-                              {item.id}
+                              {item.ticketNumber}
                             </Link>
                             <span className="font-medium text-text-primary">
                               {item.title}

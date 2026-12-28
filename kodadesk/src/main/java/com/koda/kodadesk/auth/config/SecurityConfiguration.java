@@ -61,6 +61,7 @@ public class SecurityConfiguration {
                                                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                                 .authorizeHttpRequests(rules -> rules
                                                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                                 // Public auth endpoints
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/auth/register",
@@ -81,8 +82,8 @@ public class SecurityConfiguration {
                                                 .requestMatchers(HttpMethod.GET, "/api/tickets/me").hasRole("REQUESTER")
                                                 .requestMatchers(HttpMethod.GET, "/api/tickets/assigned")
                                                 .hasRole("AGENT")
-                                                .requestMatchers(HttpMethod.GET, "/api/tickets/**").authenticated()
                                                 .requestMatchers(HttpMethod.GET, "/api/tickets/summary").authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/tickets/**").authenticated()
                                                 .requestMatchers(HttpMethod.POST, "/api/tickets")
                                                 .hasRole("REQUESTER")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/{id:[0-9]+}/assign")

@@ -41,16 +41,8 @@ export function TicketConversationCard({
             <TicketCommentItem
               key={comment.id}
               variant={comment.isInternal ? "internal" : "public"}
-              author={
-                comment.isInternal
-                  ? "Internal note — visible to authorized staff"
-                  : `${comment.author} · ${comment.role} · ${comment.createdAt}`
-              }
-              message={
-                comment.isInternal
-                  ? `${comment.author} · ${comment.message}`
-                  : comment.message
-              }
+              author={`${comment.author} · ${comment.role} · ${comment.createdAt}`}
+              message={comment.message}
             />
           ))}
         </div>

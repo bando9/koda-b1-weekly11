@@ -26,12 +26,19 @@ import { ReasonActionModal } from "@/components/shared/ReasonActionModal";
 import { AssignAgentModal } from "@/components/shared/AssignAgentModal";
 import { TicketPreviewBox } from "@/components/shared/TicketPreviewBox";
 import { formatDateTimeWIB } from "@/lib/dateFormat";
+import { approvalApi } from "@/services/approvalApi";
 
 const PRIORITY_TEXT_MAP = {
   HIGH: "High priority",
   MEDIUM: "Medium priority",
   LOW: "Low priority",
 };
+function normalizeApprovalStatus(status) {
+  if (!status) return "NOT_REQUIRED";
+  const upper = String(status).toUpperCase();
+  if (upper === "PENDING") return "AWAITING_APPROVAL";
+  return upper;
+}
 
 // Pastikan field object ({ id, code, name } atau { id, fullName }) jadi string sebelum dirender React
 function normalizeTicket(raw) {
@@ -39,6 +46,7 @@ function normalizeTicket(raw) {
 
   return {
     ...raw,
+    supportTeamId: raw.supportTeam?.id ?? raw.supportTeamId ?? null,
     category: raw.category?.name || raw.category || "—",
     supportTeam: raw.supportTeam?.name || raw.supportTeam || "—",
     requester:
@@ -61,18 +69,25 @@ function normalizeComments(raw) {
   return list.map((c) => ({
     id: c.id,
     author:
+      c.authorFullName ||
       c.author?.fullName ||
       c.author?.name ||
+      c.authorUsername ||
       c.authorName ||
-      c.author ||
       "User",
     role:
       c.authorRole ||
       c.role ||
-      (c.internal || c.isInternal ? "Agent" : "Requester"),
-    message: c.message || c.content || c.body || "",
-    isInternal: Boolean(c.internal ?? c.isInternal),
+      (c.authorUsername?.startsWith("agent")
+        ? "Agent"
+        : c.authorUsername?.startsWith("spv")
+          ? "Supervisor"
+          : c.authorUsername?.startsWith("admin")
+            ? "Admin"
+            : "Requester"),
     createdAt: formatDateTimeWIB(c.createdAt),
+    message: c.content || c.message || c.body || "",
+    isInternal: Boolean(c.isInternal ?? c.internal),
   }));
 }
 
@@ -119,14 +134,38 @@ export function TicketDetailPage() {
       : "My Tickets";
 
   const fetchTicketData = useCallback(async () => {
-    const [ticketRes, commentsRes, historiesRes] = await Promise.all([
-      ticketApi.getTicketById(id),
-      ticketApi.getTicketComments(id).catch(() => []),
-      ticketApi.getTicketHistories(id).catch(() => []),
-    ]);
+    const [ticketRes, commentsRes, historiesRes, approvalRes] =
+      await Promise.all([
+        ticketApi.getTicketById(id),
+        ticketApi.getTicketComments(id).catch(() => []),
+        ticketApi.getTicketHistories(id).catch(() => []),
+        approvalApi.getByTicketId(id).catch(() => null),
+      ]);
+
+    const approvalStatus = normalizeApprovalStatus(
+      approvalRes?.status || ticketRes?.approvalStatus,
+    );
+
+    const approval = approvalRes
+      ? {
+          ...approvalRes,
+          decidedBy:
+            approvalRes.decidedBy?.fullName ||
+            approvalRes.decidedByName ||
+            approvalRes.approver?.fullName ||
+            approvalRes.decidedBy ||
+            null,
+          decidedAt: approvalRes.decidedAt
+            ? formatDateTimeWIB(approvalRes.decidedAt)
+            : null,
+          reason: approvalRes.reason || approvalRes.rejectionReason || null,
+        }
+      : null;
 
     return {
       ...normalizeTicket(ticketRes),
+      approvalStatus,
+      approval,
       comments: normalizeComments(commentsRes),
       activities: normalizeActivities(historiesRes),
     };
@@ -168,43 +207,6 @@ export function TicketDetailPage() {
       cancelled = true;
     };
   }, [fetchTicketData]);
-
-  // const fetchTicket = useCallback(async () => {
-  //   setLoadError("");
-  //   try {
-  //     const data = await ticketApi.getTicketById(id);
-  //     setTicket(normalizeTicket(data));
-  //   } catch (err) {
-  //     setLoadError(err?.message || "Failed to load ticket details.");
-  //   } finally {
-  //     setIsLoading(false);
-  //   }
-  // }, [id]);
-
-  // useEffect(() => {
-  //   let cancelled = false;
-
-  //   const load = async () => {
-  //     try {
-  //       const data = await ticketApi.getTicketById(id);
-  //       if (!cancelled) {
-  //         setTicket(normalizeTicket(data));
-  //         setLoadError("");
-  //       }
-  //     } catch (err) {
-  //       if (!cancelled) {
-  //         setLoadError(err?.message || "Failed to load ticket details.");
-  //       }
-  //     } finally {
-  //       if (!cancelled) setIsLoading(false);
-  //     }
-  //   };
-
-  //   load();
-  //   return () => {
-  //     cancelled = true;
-  //   };
-  // }, [id]);
 
   const runTicketAction = async (actionFn, { onSuccess } = {}) => {
     setIsActionLoading(true);
@@ -595,6 +597,7 @@ export function TicketDetailPage() {
         ticketId={ticketLabel}
         ticketTitle={ticket.title}
         supportTeam={ticket.supportTeam}
+        supportTeamId={ticket.supportTeamId}
         currentAssignee={ticket.assignee}
         onConfirm={handleAssignAgent}
       />

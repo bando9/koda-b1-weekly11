@@ -27,7 +27,7 @@ const STATUS_TABS = [
   { label: "All", value: "ALL" },
   { label: "Open", value: "OPEN" },
   { label: "In Progress", value: "IN_PROGRESS" },
-  { label: "On Hold", value: "ON_HOLD" },
+  { label: "On Hold", value: "PENDING" },
   { label: "Resolved", value: "RESOLVED" },
   { label: "Closed", value: "CLOSED" },
   { label: "Cancelled", value: "CANCELLED" },

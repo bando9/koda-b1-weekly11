@@ -34,7 +34,7 @@ const STATUS_CONFIG = {
   // Ticket Status
   OPEN: { label: "Open", tone: "blue" },
   IN_PROGRESS: { label: "In Progress", tone: "indigo" },
-  ON_HOLD: { label: "On Hold", tone: "amber" },
+  PENDING: { label: "On Hold", tone: "amber" },
   RESOLVED: { label: "Resolved", tone: "green" },
   CLOSED: { label: "Closed", tone: "slate" },
   CANCELLED: { label: "Cancelled", tone: "red" },

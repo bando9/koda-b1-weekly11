@@ -202,3 +202,14 @@ Authorization: Bearer {{adminToken}}
 ### Cek Notifikasi Requester Rina (Harus ada APPROVAL_APPROVED)
 GET {{baseUrl}}/api/notifications
 Authorization: Bearer {{reqRinaToken}}
+
+
+
+###
+GET {{baseUrl}}/api/tickets/22
+Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjE0IiwiYXVkIjoia29kYWRlc2stYXBpIiwiZXhwIjoxNzk4NDc1NjgxLCJpYXQiOjE3OTg0NzIwODEsInJvbGVzIjpbIlJFUVVFU1RFUiJdfQ.icnupcYIaHoY50CYpccPpygOW6_UAO0PwWkuHRE8DnM
+
+###
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjE0IiwiYXVkIjoia29kYWRlc2stYXBpIiwiZXhwIjoxNzk4NDc1NjgxLCJpYXQiOjE3OTg0NzIwODEsInJvbGVzIjpbIlJFUVVFU1RFUiJdfQ.icnupcYIaHoY50CYpccPpygOW6_UAO0PwWkuHRE8DnM
+

@@ -22,6 +22,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -259,6 +260,18 @@ public class GlobalExceptionHandler {
                 }
 
                 return problem;
+        }
+
+        @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+        public ResponseEntity<ProblemDetail> handleMethodNotSupported(
+                        HttpRequestMethodNotSupportedException ex,
+                        HttpServletRequest request) {
+                ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+                                HttpStatus.METHOD_NOT_ALLOWED,
+                                ex.getMessage());
+                pd.setTitle("Method Not Allowed");
+                pd.setInstance(URI.create(request.getRequestURI()));
+                return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(pd);
         }
 
 }

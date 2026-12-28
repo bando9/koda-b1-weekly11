@@ -101,6 +101,7 @@ export function TicketDetailHeader({
               Assign Agent
             </AppButton>
           )}
+
           {permissions.canReassignAgent && (
             <AppButton variant="primary" onClick={onAssignAgent}>
               Reassign Agent

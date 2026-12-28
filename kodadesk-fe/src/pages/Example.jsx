@@ -28,7 +28,7 @@ function Example() {
         {/* Langsung dari enum backend (otomatis label & warna) */}
         <StatusBadge status="OPEN" />
         <StatusBadge status="IN_PROGRESS" />
-        <StatusBadge status="ON_HOLD" />
+        <StatusBadge status="PENDING" />
         <StatusBadge status="RESOLVED" />
         <StatusBadge status="CLOSED" />
         <StatusBadge status="CANCELLED" />

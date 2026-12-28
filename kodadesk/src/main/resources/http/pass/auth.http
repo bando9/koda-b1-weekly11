@@ -7,12 +7,37 @@ Content-Type: application/json
 Accept: application/json
 
 {
-    "email": "test1@test1.test1",
-    "password": "test1test1test1"
+    "email": "andi.agent@kodadesk.local",
+    "password": "Password#123"
 }
 
 
 ### get Me
 GET {{baseUrl}}/me
 Accept: application/json
-Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjgiLCJhdWQiOiJrb2RhZGVzay1hcGkiLCJleHAiOjE3OTc3NTU2NDAsImlhdCI6MTc5Nzc1NDc0MCwicm9sZXMiOlsiUkVRVUVTVEVSIl19.fxFpzvsnGAi8egC7LiaDVgk0gxPAki5EyjnOKY-znLs
+Authorization: Bearer eyJraWQiOiJsVFJHRzRZazVIMlNLSEwyaGJ3a3RqaTVHLUpQS19sdkJJOTl5X0pRa0JjIiwidHlwIjoiSldUIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJodHRwczovL2F1dGgua29kYWRlc2sudGVzdCIsInN1YiI6IjMiLCJhdWQiOiJrb2RhZGVzay1hcGkiLCJleHAiOjE3OTg0NTA0NTcsImlhdCI6MTc5ODQ0Njg1Nywicm9sZXMiOlsiQUdFTlQiXX0.MHeSVWyEzT7TMQAVNEwCYHodHoON3_9boQ650E_43BE
+
+
+
+@baseUrl1 = http://localhost:9099
+
+### 1. Login (otomatis menyimpan cookie access_token)
+POST {{baseUrl1}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "andi.agent@kodadesk.local",
+  "password": "Password#123"
+}
+
+### 2. Get Current User (tanpa header Authorization — pakai cookie)
+GET {{baseUrl1}}/api/auth/me
+
+### 3. Test endpoint terproteksi lain (misalnya Audit Logs sebagai ADMIN)
+GET {{baseUrl1}}/api/audit-logs?page=0&size=20&sortBy=createdAt&direction=DESC
+
+### 4. Logout (menghapus cookie access_token)
+POST {{baseUrl1}}/api/auth/logout
+
+### 5. Cek ulang setelah logout (harus 401 Unauthorized)
+GET {{baseUrl1}}/api/auth/me

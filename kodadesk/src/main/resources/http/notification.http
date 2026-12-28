@@ -14,11 +14,17 @@
 # @name loginAdmin
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
+Origin: http://localhost:5173
 
 {
   "email": "admin@kodadesk.local",
   "password": "{{adminPassword}}"
 }
+
+###
+GET {{baseUrl}}/api/auth/me
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.accessToken}}
 
 ### Login Supervisor IT (id: 2, budi.spv@kodadesk.local)
 # @name loginSpvIt

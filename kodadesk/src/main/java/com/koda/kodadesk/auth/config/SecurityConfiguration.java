@@ -11,13 +11,37 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.Cookie;
 
 @EnableMethodSecurity
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
+        @Bean
+        public BearerTokenResolver bearerTokenResolver() {
+                var defaultResolver = new DefaultBearerTokenResolver();
+
+                return request -> {
+                        String headerToken = defaultResolver.resolve(request);
+                        if (headerToken != null) {
+                                return headerToken;
+                        }
+
+                        if (request.getCookies() != null) {
+                                for (Cookie cookie : request.getCookies()) {
+                                        if ("access_token".equals(cookie.getName())) {
+                                                return cookie.getValue();
+                                        }
+                                }
+                        }
+                        return null;
+                };
+        }
+
         @Bean
         JwtAuthenticationConverter roleConverter() {
                 var roles = new JwtGrantedAuthoritiesConverter();
@@ -40,6 +64,7 @@ public class SecurityConfiguration {
                                                 // Public auth endpoints
                                                 .requestMatchers(HttpMethod.POST,
                                                                 "/api/auth/register",
+                                                                "/api/auth/logout",
                                                                 "/api/auth/login")
                                                 .permitAll()
                                                 // Check current user
@@ -117,6 +142,7 @@ public class SecurityConfiguration {
                                 .exceptionHandling(errors -> errors
                                                 .authenticationEntryPoint(new BearerTokenAuthenticationEntryPoint()))
                                 .oauth2ResourceServer(resource -> resource
+                                                .bearerTokenResolver(bearerTokenResolver())
                                                 .jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                                 .build();
         }

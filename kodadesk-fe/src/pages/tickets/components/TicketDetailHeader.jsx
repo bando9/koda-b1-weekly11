@@ -31,7 +31,7 @@ export function TicketDetailHeader({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-2">
           <h1 className="text-page-heading text-text-primary">
-            {ticket.id} / {ticket.title}
+            {ticket.ticketNumber} / {ticket.title}
           </h1>
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">

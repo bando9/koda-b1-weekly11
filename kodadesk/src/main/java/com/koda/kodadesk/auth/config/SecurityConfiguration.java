@@ -78,7 +78,11 @@ public class SecurityConfiguration {
                                                 // report
                                                 .requestMatchers("/api/tickets/export/**").authenticated()
                                                 // Ticket
+                                                .requestMatchers(HttpMethod.GET, "/api/tickets/me").hasRole("REQUESTER")
+                                                .requestMatchers(HttpMethod.GET, "/api/tickets/assigned")
+                                                .hasRole("AGENT")
                                                 .requestMatchers(HttpMethod.GET, "/api/tickets/**").authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/tickets/summary").authenticated()
                                                 .requestMatchers(HttpMethod.POST, "/api/tickets")
                                                 .hasRole("REQUESTER")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/{id:[0-9]+}/assign")
@@ -91,13 +95,11 @@ public class SecurityConfiguration {
                                                 .hasRole("AGENT")
                                                 .requestMatchers(HttpMethod.PATCH,
                                                                 "/api/tickets/{id:[0-9]+}/reopen",
-                                                                "/api/tickets/{id:[0-9]+}/confirm-resolution")
+                                                                "/api/tickets/{id:[0-9]+}/confirm")
                                                 .hasRole("REQUESTER")
                                                 .requestMatchers(HttpMethod.PATCH, "/api/tickets/{id:[0-9]+}/cancel")
                                                 .hasAnyRole("REQUESTER", "SUPERVISOR", "ADMIN")
-                                                .requestMatchers(HttpMethod.GET, "/api/tickets/me").hasRole("REQUESTER")
-                                                .requestMatchers(HttpMethod.GET, "/api/tickets/assigned")
-                                                .hasRole("AGENT")
+
                                                 // Tickets: comment, histories
                                                 .requestMatchers(
                                                                 "/api/tickets/{ticketId:[0-9]+}/comments/**",
@@ -123,8 +125,6 @@ public class SecurityConfiguration {
                                                 .hasRole("ADMIN")
                                                 .requestMatchers(HttpMethod.DELETE, "/api/categories/{id:[0-9]+}")
                                                 .hasRole("ADMIN")
-                                                .requestMatchers(HttpMethod.PATCH, "/api/tickets/{id:[0-9]+}/assign")
-                                                .hasAnyRole("SUPERVISOR", "ADMIN")
                                                 // Support Team & support team members
                                                 .requestMatchers(HttpMethod.GET,
                                                                 "/api/support-teams/**",

@@ -25,12 +25,69 @@ import { ConfirmActionModal } from "@/components/shared/ConfirmActionModal";
 import { ReasonActionModal } from "@/components/shared/ReasonActionModal";
 import { AssignAgentModal } from "@/components/shared/AssignAgentModal";
 import { TicketPreviewBox } from "@/components/shared/TicketPreviewBox";
+import { formatDateTimeWIB } from "@/lib/dateFormat";
 
 const PRIORITY_TEXT_MAP = {
   HIGH: "High priority",
   MEDIUM: "Medium priority",
   LOW: "Low priority",
 };
+
+// Pastikan field object ({ id, code, name } atau { id, fullName }) jadi string sebelum dirender React
+function normalizeTicket(raw) {
+  if (!raw) return null;
+
+  return {
+    ...raw,
+    category: raw.category?.name || raw.category || "—",
+    supportTeam: raw.supportTeam?.name || raw.supportTeam || "—",
+    requester:
+      raw.requester?.fullName || raw.requester?.name || raw.requester || "—",
+    assignee:
+      raw.assignee?.fullName ||
+      raw.assignee?.name ||
+      raw.assignee ||
+      "Unassigned",
+    attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
+    comments: Array.isArray(raw.comments) ? raw.comments : [],
+    activities: Array.isArray(raw.activities) ? raw.activities : [],
+    createdAt: formatDateTimeWIB(raw.createdAt),
+    updatedAt: formatDateTimeWIB(raw.updatedAt),
+  };
+}
+
+function normalizeComments(raw) {
+  const list = Array.isArray(raw) ? raw : raw?.content || raw?.data || [];
+  return list.map((c) => ({
+    id: c.id,
+    author:
+      c.author?.fullName ||
+      c.author?.name ||
+      c.authorName ||
+      c.author ||
+      "User",
+    role:
+      c.authorRole ||
+      c.role ||
+      (c.internal || c.isInternal ? "Agent" : "Requester"),
+    message: c.message || c.content || c.body || "",
+    isInternal: Boolean(c.internal ?? c.isInternal),
+    createdAt: formatDateTimeWIB(c.createdAt),
+  }));
+}
+
+function normalizeActivities(raw) {
+  const list = Array.isArray(raw) ? raw : raw?.content || raw?.data || [];
+  return list.map((h) => ({
+    id: h.id,
+    label:
+      h.description ||
+      h.note ||
+      `${h.action || h.eventType || "Updated"}${h.actor?.fullName || h.actorName ? ` · ${h.actor?.fullName || h.actorName}` : ""}`,
+    // time: h.createdAt || h.timestamp || "",
+    time: formatDateTimeWIB(h.createdAt || h.timestamp),
+  }));
+}
 
 export function TicketDetailPage() {
   const { id } = useParams();
@@ -61,26 +118,40 @@ export function TicketDetailPage() {
       ? "My Assigned Tickets"
       : "My Tickets";
 
+  const fetchTicketData = useCallback(async () => {
+    const [ticketRes, commentsRes, historiesRes] = await Promise.all([
+      ticketApi.getTicketById(id),
+      ticketApi.getTicketComments(id).catch(() => []),
+      ticketApi.getTicketHistories(id).catch(() => []),
+    ]);
+
+    return {
+      ...normalizeTicket(ticketRes),
+      comments: normalizeComments(commentsRes),
+      activities: normalizeActivities(historiesRes),
+    };
+  }, [id]);
+
   const fetchTicket = useCallback(async () => {
     setLoadError("");
     try {
-      const data = await ticketApi.getTicketById(id);
-      setTicket(data);
+      const merged = await fetchTicketData();
+      setTicket(merged);
     } catch (err) {
       setLoadError(err?.message || "Failed to load ticket details.");
     } finally {
       setIsLoading(false);
     }
-  }, [id]);
+  }, [fetchTicketData]);
 
   useEffect(() => {
     let cancelled = false;
 
     const load = async () => {
       try {
-        const data = await ticketApi.getTicketById(id);
+        const merged = await fetchTicketData();
         if (!cancelled) {
-          setTicket(data);
+          setTicket(merged);
           setLoadError("");
         }
       } catch (err) {
@@ -96,7 +167,44 @@ export function TicketDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [fetchTicketData]);
+
+  // const fetchTicket = useCallback(async () => {
+  //   setLoadError("");
+  //   try {
+  //     const data = await ticketApi.getTicketById(id);
+  //     setTicket(normalizeTicket(data));
+  //   } catch (err) {
+  //     setLoadError(err?.message || "Failed to load ticket details.");
+  //   } finally {
+  //     setIsLoading(false);
+  //   }
+  // }, [id]);
+
+  // useEffect(() => {
+  //   let cancelled = false;
+
+  //   const load = async () => {
+  //     try {
+  //       const data = await ticketApi.getTicketById(id);
+  //       if (!cancelled) {
+  //         setTicket(normalizeTicket(data));
+  //         setLoadError("");
+  //       }
+  //     } catch (err) {
+  //       if (!cancelled) {
+  //         setLoadError(err?.message || "Failed to load ticket details.");
+  //       }
+  //     } finally {
+  //       if (!cancelled) setIsLoading(false);
+  //     }
+  //   };
+
+  //   load();
+  //   return () => {
+  //     cancelled = true;
+  //   };
+  // }, [id]);
 
   const runTicketAction = async (actionFn, { onSuccess } = {}) => {
     setIsActionLoading(true);
@@ -172,7 +280,7 @@ export function TicketDetailPage() {
     } else if (activeModal === "hold") {
       runTicketAction(() =>
         ticketApi.holdTicket(ticket.id, {
-          pendingReason: reasonText,
+          reason: reasonText,
           version: ticket.version,
         }),
       );
@@ -270,7 +378,7 @@ export function TicketDetailPage() {
 
           <p className="text-xs text-text-secondary">
             {PRIORITY_TEXT_MAP[ticket.priority] || ticket.priority} ·{" "}
-            {ticket.assignee || "Unassigned"}
+            {ticket.assignee}
           </p>
         </Card>
 
@@ -295,7 +403,7 @@ export function TicketDetailPage() {
                 Requester: {ticket.requester} · Team: {ticket.supportTeam}
               </p>
               <p className="text-xs text-text-secondary">
-                Assignee: {ticket.assignee || "Unassigned"} · {ticket.createdAt}
+                Assignee: {ticket.assignee} · {ticket.createdAt}
               </p>
             </Card>
 
@@ -340,7 +448,7 @@ export function TicketDetailPage() {
               <p className="text-xs leading-relaxed text-text-secondary">
                 {ticket.description}
               </p>
-              {ticket.attachments?.length > 0 && (
+              {ticket.attachments.length > 0 && (
                 <div className="flex flex-col gap-1.5 pt-1">
                   {ticket.attachments.map((file) => (
                     <div
@@ -381,9 +489,9 @@ export function TicketDetailPage() {
             )}
 
             {/* Conversation Card */}
-            {(ticket.comments?.length > 0 || permissions.canReply) && (
+            {(ticket.comments.length > 0 || permissions.canReply) && (
               <TicketConversationCard
-                comments={ticket.comments || []}
+                comments={ticket.comments}
                 canReply={permissions.canReply}
                 canAddInternalNote={permissions.canAddInternalNote}
                 onSendReply={handleSendReply}
@@ -415,15 +523,15 @@ export function TicketDetailPage() {
           <div className="flex flex-col gap-6">
             <TicketDescriptionCard
               description={ticket.description}
-              attachments={ticket.attachments || []}
+              attachments={ticket.attachments}
             />
             <TicketConversationCard
-              comments={ticket.comments || []}
+              comments={ticket.comments}
               canReply={permissions.canReply}
               canAddInternalNote={permissions.canAddInternalNote}
               onSendReply={handleSendReply}
             />
-            <TicketActivityCard activities={ticket.activities || []} />
+            <TicketActivityCard activities={ticket.activities} />
           </div>
 
           {/* Kolom Kanan */}
@@ -487,7 +595,7 @@ export function TicketDetailPage() {
         ticketId={ticketLabel}
         ticketTitle={ticket.title}
         supportTeam={ticket.supportTeam}
-        currentAssignee={ticket.assignee || "Unassigned"}
+        currentAssignee={ticket.assignee}
         onConfirm={handleAssignAgent}
       />
     </div>

@@ -21,6 +21,7 @@ import { AppButton } from "@/components/shared/AppButton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { TicketStateCard } from "@/components/shared/TicketStateCard";
 import { cn } from "@/lib/utils";
+import { formatDateTimeWIB } from "@/lib/dateFormat";
 
 const STATUS_TABS = [
   { label: "All", value: "ALL" },
@@ -623,7 +624,7 @@ export function TicketListView({
                           {assigneeLabel}
                         </TableCell>
                         <TableCell className="px-6 py-4 text-right text-text-secondary">
-                          {ticket.updatedAt}
+                          {formatDateTimeWIB(ticket.updatedAt)}
                         </TableCell>
                       </TableRow>
                     );

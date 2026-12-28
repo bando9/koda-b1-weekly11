@@ -103,6 +103,13 @@ export const ticketApi = {
   addComment: (id, { message, isInternal = false }) =>
     apiFetch(`/api/tickets/${id}/comments`, {
       method: "POST",
-      body: JSON.stringify({ message, internal: isInternal }),
+      body: JSON.stringify({ content: message, isInternal }),
     }),
+
+  // Summary count per status (scoped by role)
+  getSummary: () => apiFetch("/api/tickets/summary"),
+
+  getTicketComments: (id) => apiFetch(`/api/tickets/${id}/comments`),
+
+  getTicketHistories: (id) => apiFetch(`/api/tickets/${id}/histories`),
 };

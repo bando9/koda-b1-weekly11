@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, FileText } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { AppButton } from "@/components/shared/AppButton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import {
   getTicketActionModalConfig,
   getTicketBanner,
   getTicketPermissions,
 } from "./ticketRules";
 import { useAuth } from "@/contexts/AuthContext";
+import { ticketApi } from "@/services/ticketApi";
 import { TicketDetailHeader } from "./components/TicketDetailHeader";
 import { TicketStatusBanner } from "./components/TicketStatusBanner";
 import { TicketDescriptionCard } from "./components/TicketDescriptionCard";
@@ -24,111 +26,6 @@ import { ReasonActionModal } from "@/components/shared/ReasonActionModal";
 import { AssignAgentModal } from "@/components/shared/AssignAgentModal";
 import { TicketPreviewBox } from "@/components/shared/TicketPreviewBox";
 
-// Mock data sementara sesuai screenshot (nanti diganti GET /api/tickets/:id)
-const MOCK_TICKETS_MAP = {
-  "KD-0501": {
-    id: "KD-0501",
-    title: "Laptop tidak menyala",
-    status: "OPEN",
-    approvalStatus: "NOT_REQUIRED",
-    priority: "HIGH",
-    requester: "Rani",
-    category: "Hardware Repair",
-    ticketType: "Incident",
-    supportTeam: "IT Support",
-    assignee: "Unassigned",
-    createdAt: "22 Dec 2026, 09:00 WIB",
-    updatedAt: "22 Dec 2026, 09:15 WIB",
-    description: "Laptop tidak menyala saat tombol daya ditekan.",
-    attachments: [],
-    comments: [],
-    activities: [{ label: "Created · Rani", time: "09:00 WIB" }],
-  },
-  "KD-0502": {
-    id: "KD-0502",
-    title: "Permintaan akses VPN",
-    status: "RESOLVED",
-    approvalStatus: "APPROVED",
-    priority: "MEDIUM",
-    requester: "Rani",
-    category: "Access Request",
-    ticketType: "Service Request",
-    supportTeam: "IT Support",
-    assignee: "Bayu",
-    createdAt: "22 Dec 2026, 09:00 WIB",
-    updatedAt: "22 Dec 2026, 10:00 WIB",
-    description:
-      "Saya membutuhkan akses VPN agar dapat terhubung ke jaringan perusahaan saat bekerja dari rumah.",
-    attachments: [{ id: 1, name: "vpn-request.pdf", size: "240 KB" }],
-    comments: [
-      {
-        id: 1,
-        author: "Bayu",
-        role: "Agent",
-        createdAt: "22 Dec 2026, 09:58 WIB",
-        message:
-          "Akses VPN telah dikonfigurasi. Silakan lakukan pengecekan kembali.",
-        isInternal: false,
-      },
-    ],
-    approval: { decidedBy: "Dimas", decidedAt: "22 Dec 2026, 09:10 WIB" },
-    resolutionSummary:
-      "Akses VPN berhasil dikonfigurasi dan koneksi telah diuji.",
-    activities: [
-      { label: "Created · Rani", time: "09:00 WIB" },
-      { label: "Approval Approved · Dimas", time: "09:10 WIB" },
-      { label: "Agent Assigned · Dimas", time: "09:15 WIB" },
-      { label: "Resolved · Bayu", time: "10:00 WIB" },
-    ],
-  },
-  "KD-0503": {
-    id: "KD-0503",
-    title: "Permintaan laptop baru",
-    status: "OPEN",
-    approvalStatus: "REJECTED",
-    priority: "MEDIUM",
-    requester: "Rani",
-    category: "Asset Request",
-    ticketType: "Service Request",
-    supportTeam: "IT Support",
-    assignee: "Unassigned",
-    createdAt: "22 Dec 2026, 09:00 WIB",
-    updatedAt: "22 Dec 2026, 09:15 WIB",
-    description:
-      "Saya mengajukan penggantian laptop untuk pekerjaan sehari-hari.",
-    attachments: [],
-    comments: [],
-    approval: {
-      decidedBy: "Dimas",
-      decidedAt: "22 Dec 2026, 09:20 WIB",
-      reason: "Laptop existing masih layak digunakan.",
-    },
-    activities: [
-      { label: "Created · Rani", time: "09:00 WIB" },
-      { label: "Approval Rejected · Dimas", time: "09:10 WIB" },
-    ],
-  },
-  "KD-0504": {
-    id: "KD-0504",
-    title: "Permintaan akses ERP",
-    status: "OPEN",
-    approvalStatus: "AWAITING_APPROVAL",
-    priority: "MEDIUM",
-    requester: "Rani",
-    category: "Access Request",
-    ticketType: "Service Request",
-    supportTeam: "IT Support",
-    assignee: "Unassigned",
-    createdAt: "22 Dec 2026, 09:00 WIB",
-    updatedAt: "22 Dec 2026, 09:15 WIB",
-    description: "Saya membutuhkan akses ERP untuk pekerjaan operasional.",
-    attachments: [{ id: 2, name: "erp-access.pdf", size: "148 KB" }],
-    comments: [],
-    approval: { requestedBy: "Rani", requestedAt: "22 Dec 2026, 09:30 WIB" },
-    activities: [{ label: "Created · Rani", time: "09:00 WIB" }],
-  },
-};
-
 const PRIORITY_TEXT_MAP = {
   HIGH: "High priority",
   MEDIUM: "Medium priority",
@@ -141,12 +38,113 @@ export function TicketDetailPage() {
   const userRoles = user?.roles || [];
   const normalizedRoles = userRoles.map((r) => String(r).toUpperCase());
   const isAgent = normalizedRoles.includes("AGENT");
+  const isSupervisor = normalizedRoles.includes("SUPERVISOR");
   const isRequester = normalizedRoles.includes("REQUESTER");
 
-  const initialTicket = MOCK_TICKETS_MAP[id] || MOCK_TICKETS_MAP["KD-0502"];
-  const [ticket, setTicket] = useState(initialTicket);
+  const [ticket, setTicket] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [isActionLoading, setIsActionLoading] = useState(false);
+
   const [activeModal, setActiveModal] = useState(null);
   const [justReopened, setJustReopened] = useState(false);
+
+  const backTo = isSupervisor
+    ? "/team-tickets"
+    : isAgent
+      ? "/assigned-tickets"
+      : "/my-tickets";
+  const backLabel = isSupervisor
+    ? "Team Tickets"
+    : isAgent
+      ? "My Assigned Tickets"
+      : "My Tickets";
+
+  const fetchTicket = useCallback(async () => {
+    setLoadError("");
+    try {
+      const data = await ticketApi.getTicketById(id);
+      setTicket(data);
+    } catch (err) {
+      setLoadError(err?.message || "Failed to load ticket details.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const data = await ticketApi.getTicketById(id);
+        if (!cancelled) {
+          setTicket(data);
+          setLoadError("");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err?.message || "Failed to load ticket details.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const runTicketAction = async (actionFn, { onSuccess } = {}) => {
+    setIsActionLoading(true);
+    setActionError("");
+    try {
+      await actionFn();
+      await fetchTicket();
+      onSuccess?.();
+      setActiveModal(null);
+    } catch (err) {
+      if (err?.status === 409) {
+        setActionError(
+          "Ticket was updated by another user. Latest data has been refreshed.",
+        );
+        await fetchTicket();
+        setActiveModal(null);
+      } else {
+        setActionError(err?.message || "Action failed. Please try again.");
+      }
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading ticket details...
+      </div>
+    );
+  }
+
+  if (loadError || !ticket) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Link
+          to={backTo}
+          className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>{backLabel}</span>
+        </Link>
+        <StatusBanner variant="error" className="flex w-full">
+          {loadError || "Ticket not found."}
+        </StatusBanner>
+      </div>
+    );
+  }
 
   const permissions = getTicketPermissions(ticket, userRoles);
   const banner = getTicketBanner(ticket, userRoles);
@@ -154,77 +152,74 @@ export function TicketDetailPage() {
     ? getTicketActionModalConfig(activeModal, ticket)
     : null;
 
-  const backTo = isAgent ? "/assigned-tickets" : "/my-tickets";
-  const backLabel = isAgent ? "My Assigned Tickets" : "My Tickets";
-
   const handleConfirmModalAction = (reasonText = "") => {
     if (activeModal === "cancel") {
-      setTicket((prev) => ({ ...prev, status: "CANCELLED" }));
+      runTicketAction(() =>
+        ticketApi.cancelTicket(ticket.id, {
+          reason: reasonText,
+          version: ticket.version,
+        }),
+      );
     } else if (activeModal === "reopen") {
-      setTicket((prev) => ({ ...prev, status: "IN_PROGRESS" }));
-      setJustReopened(true);
+      runTicketAction(() => ticketApi.reopenTicket(ticket.id, ticket.version), {
+        onSuccess: () => setJustReopened(true),
+      });
     } else if (activeModal === "confirm") {
-      setTicket((prev) => ({ ...prev, status: "CLOSED" }));
-      setJustReopened(false);
+      runTicketAction(
+        () => ticketApi.confirmResolution(ticket.id, ticket.version),
+        { onSuccess: () => setJustReopened(false) },
+      );
     } else if (activeModal === "hold") {
-      setTicket((prev) => ({
-        ...prev,
-        status: "ON_HOLD",
-        pendingReason: reasonText,
-      }));
+      runTicketAction(() =>
+        ticketApi.holdTicket(ticket.id, {
+          pendingReason: reasonText,
+          version: ticket.version,
+        }),
+      );
     } else if (activeModal === "resolve") {
-      setTicket((prev) => ({
-        ...prev,
-        status: "RESOLVED",
-        resolutionSummary: reasonText,
-      }));
+      runTicketAction(() =>
+        ticketApi.resolveTicket(ticket.id, {
+          resolutionSummary: reasonText,
+          version: ticket.version,
+        }),
+      );
     }
-    setActiveModal(null);
   };
 
   // Aksi Agent
   const handleStartWorking = () => {
-    setTicket((prev) => ({ ...prev, status: "IN_PROGRESS" }));
+    runTicketAction(() => ticketApi.startTicket(ticket.id, ticket.version));
   };
 
   const handleContinue = () => {
-    setTicket((prev) => ({ ...prev, status: "IN_PROGRESS" }));
+    runTicketAction(() => ticketApi.continueTicket(ticket.id, ticket.version));
   };
 
   const handleSendReply = (message, isInternal = false) => {
-    setTicket((prev) => ({
-      ...prev,
-      comments: [
-        ...prev.comments,
-        {
-          id: Date.now(),
-          author: user?.fullName || prev.assignee || prev.requester,
-          role: isInternal ? "Agent" : "Requester",
-          createdAt: "Just now",
-          message,
-          isInternal,
-        },
-      ],
-    }));
+    runTicketAction(() =>
+      ticketApi.addComment(ticket.id, { message, isInternal }),
+    );
   };
 
-  const handleAssignAgent = (agentName) => {
-    setTicket((prev) => ({
-      ...prev,
-      assignee: agentName,
-      activities: [
-        {
-          label: `Agent assigned · ${user?.fullName || "Dimas"}`,
-          time: "Just now",
-        },
-        ...prev.activities,
-      ],
-    }));
-    setActiveModal(null);
+  const handleAssignAgent = (agentUserId) => {
+    runTicketAction(() =>
+      ticketApi.assignTicket(ticket.id, {
+        agentUserId,
+        version: ticket.version,
+      }),
+    );
   };
+
+  const ticketLabel = ticket.ticketNumber || ticket.id;
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
+      {actionError && (
+        <StatusBanner variant="error" className="flex w-full">
+          {actionError}
+        </StatusBanner>
+      )}
+
       {/* --- MOBILE VIEW --- */}
       <div className="flex flex-col gap-4 md:hidden">
         <Link
@@ -237,7 +232,7 @@ export function TicketDetailPage() {
 
         <div className="flex flex-col gap-1">
           <h1 className="text-page-heading text-text-primary">
-            {ticket.id} · Ticket Detail
+            {ticketLabel} · Ticket Detail
           </h1>
           <p className="text-body text-text-secondary">
             {justReopened
@@ -249,7 +244,7 @@ export function TicketDetailPage() {
         {/* Summary Card */}
         <Card className="flex flex-col gap-3 rounded-surface border border-border bg-surface p-4 shadow-none">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-primary">{ticket.id}</span>
+            <span className="font-semibold text-primary">{ticketLabel}</span>
             <span className="text-text-secondary">{ticket.category}</span>
           </div>
 
@@ -275,7 +270,7 @@ export function TicketDetailPage() {
 
           <p className="text-xs text-text-secondary">
             {PRIORITY_TEXT_MAP[ticket.priority] || ticket.priority} ·{" "}
-            {ticket.assignee}
+            {ticket.assignee || "Unassigned"}
           </p>
         </Card>
 
@@ -283,7 +278,9 @@ export function TicketDetailPage() {
           <div className="rounded-control border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-800">
             <p className="font-semibold">Ticket reopened</p>
             <p className="mt-0.5 text-xs text-emerald-700">
-              {ticket.assignee !== "Unassigned" ? ticket.assignee : "Support"}{" "}
+              {ticket.assignee && ticket.assignee !== "Unassigned"
+                ? ticket.assignee
+                : "Support"}{" "}
               has been notified.
             </p>
           </div>
@@ -298,7 +295,7 @@ export function TicketDetailPage() {
                 Requester: {ticket.requester} · Team: {ticket.supportTeam}
               </p>
               <p className="text-xs text-text-secondary">
-                Assignee: {ticket.assignee} · {ticket.createdAt}
+                Assignee: {ticket.assignee || "Unassigned"} · {ticket.createdAt}
               </p>
             </Card>
 
@@ -319,6 +316,7 @@ export function TicketDetailPage() {
                 <AppButton
                   variant="primary"
                   className="w-full"
+                  disabled={isActionLoading}
                   onClick={() => setActiveModal("confirm")}
                 >
                   Confirm Resolution
@@ -326,6 +324,7 @@ export function TicketDetailPage() {
                 <AppButton
                   variant="secondary"
                   className="w-full"
+                  disabled={isActionLoading}
                   onClick={() => setActiveModal("reopen")}
                 >
                   Reopen Ticket
@@ -370,7 +369,8 @@ export function TicketDetailPage() {
               )}
 
             {/* Awaiting Approval Callout */}
-            {ticket.approvalStatus === "AWAITING_APPROVAL" && (
+            {(ticket.approvalStatus === "AWAITING_APPROVAL" ||
+              ticket.approvalStatus === "PENDING") && (
               <div className="rounded-control border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-800">
                 <p className="font-semibold">Awaiting approval</p>
                 <p className="mt-0.5 text-xs text-amber-700">
@@ -380,10 +380,10 @@ export function TicketDetailPage() {
               </div>
             )}
 
-            {/* Conversation Card (muncul bila ada komentar atau bisa reply) */}
+            {/* Conversation Card */}
             {(ticket.comments?.length > 0 || permissions.canReply) && (
               <TicketConversationCard
-                comments={ticket.comments}
+                comments={ticket.comments || []}
                 canReply={permissions.canReply}
                 canAddInternalNote={permissions.canAddInternalNote}
                 onSendReply={handleSendReply}
@@ -415,15 +415,15 @@ export function TicketDetailPage() {
           <div className="flex flex-col gap-6">
             <TicketDescriptionCard
               description={ticket.description}
-              attachments={ticket.attachments}
+              attachments={ticket.attachments || []}
             />
             <TicketConversationCard
-              comments={ticket.comments}
+              comments={ticket.comments || []}
               canReply={permissions.canReply}
               canAddInternalNote={permissions.canAddInternalNote}
               onSendReply={handleSendReply}
             />
-            <TicketActivityCard activities={ticket.activities} />
+            <TicketActivityCard activities={ticket.activities || []} />
           </div>
 
           {/* Kolom Kanan */}
@@ -471,7 +471,7 @@ export function TicketDetailPage() {
         >
           {activeModal === "cancel" && (
             <TicketPreviewBox
-              id={ticket.id}
+              id={ticketLabel}
               title={ticket.title}
               meta={`${ticket.supportTeam} · ${ticket.status}`}
             />
@@ -484,10 +484,10 @@ export function TicketDetailPage() {
         onOpenChange={(open) => {
           if (!open) setActiveModal(null);
         }}
-        ticketId={ticket.id}
+        ticketId={ticketLabel}
         ticketTitle={ticket.title}
         supportTeam={ticket.supportTeam}
-        currentAssignee={ticket.assignee}
+        currentAssignee={ticket.assignee || "Unassigned"}
         onConfirm={handleAssignAgent}
       />
     </div>

@@ -79,7 +79,9 @@ export function TicketListView({
 
   const categoryOptions = useMemo(() => {
     const unique = Array.from(
-      new Set(tickets.map((t) => t.category).filter(Boolean)),
+      new Set(
+        tickets.map((t) => t.category?.name || t.category).filter(Boolean),
+      ),
     );
     return [
       { label: "Any category", value: "ALL" },
@@ -107,19 +109,29 @@ export function TicketListView({
       ) {
         return false;
       }
-      if (categoryFilter !== "ALL" && ticket.category !== categoryFilter) {
+
+      const categoryName = ticket.category?.name || ticket.category || "";
+      if (categoryFilter !== "ALL" && categoryName !== categoryFilter) {
         return false;
       }
+
       if (priorityFilter !== "ALL" && ticket.priority !== priorityFilter) {
         return false;
       }
+
+      const ticketIdentifier = String(
+        ticket.ticketNumber || ticket.id || "",
+      ).toLowerCase();
       if (
         query &&
-        !ticket.id.toLowerCase().includes(query) &&
-        !ticket.title.toLowerCase().includes(query)
+        !ticketIdentifier.includes(query) &&
+        !String(ticket.title || "")
+          .toLowerCase()
+          .includes(query)
       ) {
         return false;
       }
+
       return true;
     });
   }, [
@@ -163,7 +175,6 @@ export function TicketListView({
     handleClearFilters();
     setMobileFilterOpen(false);
   };
-
   return (
     <div className="flex flex-col gap-5 md:gap-6">
       {/* Page Header */}
@@ -472,32 +483,47 @@ export function TicketListView({
             onAction={hasActiveFilters ? handleClearFilters : onEmptyAction}
           />
         ) : (
-          filteredTickets.map((ticket) => (
-            <Link
-              key={ticket.id}
-              to={`/tickets/${ticket.id}`}
-              className="flex flex-col gap-2 rounded-surface border border-border bg-surface p-4 transition-colors hover:bg-background/40"
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-primary">{ticket.id}</span>
-                <span className="text-text-secondary">{ticket.category}</span>
-              </div>
+          filteredTickets.map((ticket) => {
+            const ticketLabel = ticket.ticketNumber || ticket.id;
+            const categoryLabel =
+              ticket.category?.name || ticket.category || "—";
+            const assigneeLabel =
+              ticket.assignee?.fullName ||
+              ticket.assignee?.name ||
+              ticket.assignee ||
+              "Unassigned";
 
-              <p className="text-sm font-semibold text-text-primary">
-                {ticket.title}
-              </p>
+            return (
+              <Link
+                key={ticket.id}
+                to={`/tickets/${ticket.id}`}
+                className="flex flex-col gap-2 rounded-surface border border-border bg-surface p-4 transition-colors hover:bg-background/40"
+              >
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-primary">
+                    {ticketLabel}
+                  </span>
+                  <span className="text-text-secondary">{categoryLabel}</span>
+                </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                <StatusBadge status={ticket.status} />
-                <StatusBadge status={ticket.approvalStatus} />
-              </div>
+                <p className="text-sm font-semibold text-text-primary">
+                  {ticket.title}
+                </p>
 
-              <p className="text-xs text-text-secondary">
-                {PRIORITY_TEXT_MAP[ticket.priority] || ticket.priority} ·{" "}
-                {ticket.assignee || "Unassigned"}
-              </p>
-            </Link>
-          ))
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge status={ticket.status} />
+                  {ticket.approvalStatus && (
+                    <StatusBadge status={ticket.approvalStatus} />
+                  )}
+                </div>
+
+                <p className="text-xs text-text-secondary">
+                  {PRIORITY_TEXT_MAP[ticket.priority] || ticket.priority} ·{" "}
+                  {assigneeLabel}
+                </p>
+              </Link>
+            );
+          })
         )}
       </div>
 
@@ -551,42 +577,57 @@ export function TicketListView({
                 </TableHeader>
 
                 <TableBody>
-                  {filteredTickets.map((ticket) => (
-                    <TableRow
-                      key={ticket.id}
-                      className="border-b border-border transition-colors hover:bg-background/40"
-                    >
-                      <TableCell className="px-6 py-4">
-                        <Link
-                          to={`/tickets/${ticket.id}`}
-                          className="font-semibold text-primary hover:underline"
-                        >
-                          {ticket.id}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="py-4 font-medium text-text-primary">
-                        {ticket.title}
-                      </TableCell>
-                      <TableCell className="py-4 text-text-secondary">
-                        {ticket.category}
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={ticket.priority} />
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={ticket.status} />
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={ticket.approvalStatus} />
-                      </TableCell>
-                      <TableCell className="py-4 text-text-secondary">
-                        {ticket.assignee}
-                      </TableCell>
-                      <TableCell className="px-6 py-4 text-right text-text-secondary">
-                        {ticket.updatedAt}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {filteredTickets.map((ticket) => {
+                    const ticketLabel = ticket.ticketNumber || ticket.id;
+                    const categoryLabel =
+                      ticket.category?.name || ticket.category || "—";
+                    const assigneeLabel =
+                      ticket.assignee?.fullName ||
+                      ticket.assignee?.name ||
+                      ticket.assignee ||
+                      "Unassigned";
+
+                    return (
+                      <TableRow
+                        key={ticket.id}
+                        className="border-b border-border transition-colors hover:bg-background/40"
+                      >
+                        <TableCell className="px-6 py-4">
+                          <Link
+                            to={`/tickets/${ticket.id}`}
+                            className="font-semibold text-primary hover:underline"
+                          >
+                            {ticketLabel}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="py-4 font-medium text-text-primary">
+                          {ticket.title}
+                        </TableCell>
+                        <TableCell className="py-4 text-text-secondary">
+                          {categoryLabel}
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <StatusBadge status={ticket.priority} />
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <StatusBadge status={ticket.status} />
+                        </TableCell>
+                        <TableCell className="py-4">
+                          {ticket.approvalStatus ? (
+                            <StatusBadge status={ticket.approvalStatus} />
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                        <TableCell className="py-4 text-text-secondary">
+                          {assigneeLabel}
+                        </TableCell>
+                        <TableCell className="px-6 py-4 text-right text-text-secondary">
+                          {ticket.updatedAt}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

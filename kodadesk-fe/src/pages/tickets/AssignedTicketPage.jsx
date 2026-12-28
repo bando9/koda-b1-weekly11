@@ -1,5 +1,5 @@
 // Mock data sementara sesuai screenshot agent-my-assigned-tickets.png
-import { TicketListView } from "./TicketListView";
+import { TicketListView } from "./components/TicketListView";
 
 // Nanti tinggal diganti fetch GET /api/tickets/assigned
 const MOCK_ASSIGNED_TICKETS = [

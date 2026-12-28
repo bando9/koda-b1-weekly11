@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ArrowLeft, ChevronDown, FileText, Upload } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -7,22 +7,20 @@ import { FormField } from "@/components/shared/FormField";
 import { StatusBanner } from "@/components/shared/StatusBanner";
 import { AppButton } from "@/components/shared/AppButton";
 import { AttachmentItem } from "@/components/shared/AttachmentItem";
+import { ticketApi } from "@/services/ticketApi";
 
 const TICKET_TYPES = [
-  "Incident",
-  "Access Request",
-  "Asset Request",
-  "Service Request",
+  { label: "Incident", value: "INCIDENT" },
+  { label: "Access Request", value: "ACCESS_REQUEST" },
+  { label: "Asset Request", value: "ASSET_REQUEST" },
+  { label: "Service Request", value: "SERVICE_REQUEST" },
 ];
 
-const CATEGORIES = [
-  { label: "Hardware Repair", team: "IT Support", requiresApproval: false },
-  { label: "Access Request", team: "IT Support", requiresApproval: true },
-  { label: "Asset Request", team: "IT Support", requiresApproval: true },
-  { label: "Software Issue", team: "IT Support", requiresApproval: false },
+const PRIORITIES = [
+  { label: "Low", value: "LOW" },
+  { label: "Medium", value: "MEDIUM" },
+  { label: "High", value: "HIGH" },
 ];
-
-const PRIORITIES = ["Low", "Medium", "High"];
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -33,17 +31,38 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+// Normalisasi field kategori agar tahan terhadap variasi nama field DTO backend
+function normalizeCategories(raw) {
+  const list = Array.isArray(raw) ? raw : raw?.content || raw?.data || [];
+  return list.map((cat) => ({
+    id: cat.id,
+    name: cat.name || cat.label || "Unnamed Category",
+    supportTeam:
+      cat.supportTeamName ||
+      cat.supportTeam?.name ||
+      cat.teamName ||
+      cat.team ||
+      "IT Support",
+    requiresApproval: Boolean(cat.requiresApproval),
+  }));
+}
+
 export function CreateTicketPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
+  const [categories, setCategories] = useState([]);
+  const [isLoadingCategories, setIsLoadingCategories] = useState(true);
+  const [categoriesError, setCategoriesError] = useState("");
+
   const [form, setForm] = useState({
     title: "",
-    ticketType: "Incident",
-    category: "Hardware Repair",
-    priority: "High",
+    ticketType: "INCIDENT",
+    categoryId: "",
+    priority: "HIGH",
     description: "",
   });
+
   const [files, setFiles] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
   const [errors, setErrors] = useState({});
@@ -55,8 +74,45 @@ export function CreateTicketPage() {
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false);
   const [createdTicket, setCreatedTicket] = useState(null);
 
-  const selectedCategory = CATEGORIES.find((c) => c.label === form.category);
-  const supportTeam = selectedCategory?.team || "IT Support";
+  // Load kategori dari backend
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadCategories = async () => {
+      setIsLoadingCategories(true);
+      setCategoriesError("");
+      try {
+        const res = await ticketApi.getCategories();
+        if (cancelled) return;
+        const normalized = normalizeCategories(res);
+        setCategories(normalized);
+        if (normalized.length > 0) {
+          setForm((prev) => ({
+            ...prev,
+            categoryId: prev.categoryId || String(normalized[0].id),
+          }));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCategoriesError(
+            err?.message || "Failed to load categories from server.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoadingCategories(false);
+      }
+    };
+
+    loadCategories();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedCategory = categories.find(
+    (c) => String(c.id) === String(form.categoryId),
+  );
+  const supportTeam = selectedCategory?.supportTeam || "—";
   const requiresApproval = Boolean(selectedCategory?.requiresApproval);
 
   const handleChange = (field) => (e) => {
@@ -105,6 +161,7 @@ export function CreateTicketPage() {
 
     const nextErrors = {};
     if (!form.title.trim()) nextErrors.title = "Title / Subject is required.";
+    if (!form.categoryId) nextErrors.categoryId = "Category is required.";
     if (!form.description.trim()) {
       nextErrors.description = "Description is required.";
     }
@@ -118,12 +175,44 @@ export function CreateTicketPage() {
     setApiError("");
 
     try {
-      // TODO: Ganti dengan FormData POST /api/tickets ke backend Spring Boot
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      const payload = {
+        title: form.title.trim(),
+        ticketType: form.ticketType,
+        categoryId: Number(form.categoryId),
+        priority: form.priority,
+        description: form.description.trim(),
+      };
+
+      const created = await ticketApi.createTicket(payload);
+      const ticketId = created?.id;
+      const ticketLabel = created?.ticketNumber || created?.id || "New Ticket";
+
+      // Upload attachment jika ada file yang dipilih
+      let attachmentWarning = "";
+      if (ticketId && files.length > 0) {
+        const failedNames = [];
+        for (const file of files) {
+          try {
+            await ticketApi.uploadAttachment(ticketId, file);
+          } catch {
+            failedNames.push(file.name);
+          }
+        }
+        if (failedNames.length > 0) {
+          attachmentWarning = `Ticket created, but failed to upload: ${failedNames.join(", ")}.`;
+        }
+      }
+
       setCreatedTicket({
-        id: "KD-0501",
-        supportTeam,
-        requiresApproval,
+        id: ticketId,
+        label: ticketLabel,
+        supportTeam:
+          created?.supportTeamName || created?.supportTeam?.name || supportTeam,
+        requiresApproval:
+          typeof created?.requiresApproval === "boolean"
+            ? created.requiresApproval
+            : requiresApproval,
+        attachmentWarning,
       });
     } catch (err) {
       setApiError(err?.message || "Failed to submit ticket. Please try again.");
@@ -147,7 +236,7 @@ export function CreateTicketPage() {
 
         <div className="flex flex-col gap-0.5 rounded-surface border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-emerald-800">
           <span className="text-sm font-semibold">
-            Ticket {createdTicket.id} created
+            Ticket {createdTicket.label} created
           </span>
           <span className="text-xs text-emerald-700">
             {createdTicket.requiresApproval
@@ -155,6 +244,12 @@ export function CreateTicketPage() {
               : "Your ticket is Open and does not require approval."}
           </span>
         </div>
+
+        {createdTicket.attachmentWarning && (
+          <StatusBanner variant="warning" className="flex w-full text-xs">
+            {createdTicket.attachmentWarning}
+          </StatusBanner>
+        )}
 
         <div className="flex flex-col gap-2.5">
           <AppButton
@@ -171,7 +266,7 @@ export function CreateTicketPage() {
             className="h-11 w-full"
             onClick={() => navigate(`/tickets/${createdTicket.id}`)}
           >
-            Open {createdTicket.id}
+            Open {createdTicket.label}
           </AppButton>
         </div>
       </div>
@@ -213,22 +308,25 @@ export function CreateTicketPage() {
           </div>
 
           <div className="flex flex-col items-start gap-2.5">
-            {CATEGORIES.map((cat) => (
+            {categories.map((cat) => (
               <button
-                key={cat.label}
+                key={cat.id}
                 type="button"
                 onClick={() => {
-                  setForm((prev) => ({ ...prev, category: cat.label }));
+                  setForm((prev) => ({ ...prev, categoryId: String(cat.id) }));
+                  if (errors.categoryId) {
+                    setErrors((prev) => ({ ...prev, categoryId: "" }));
+                  }
                   setCategoryPickerOpen(false);
                 }}
                 className={cn(
                   "rounded-control border px-4 py-2.5 text-sm font-semibold transition-colors",
-                  form.category === cat.label
+                  String(form.categoryId) === String(cat.id)
                     ? "border-primary bg-primary-soft text-primary"
                     : "border-border bg-surface text-text-primary hover:bg-background",
                 )}
               >
-                {cat.label}
+                {cat.name}
               </button>
             ))}
 
@@ -254,6 +352,12 @@ export function CreateTicketPage() {
           <h2 className="text-section-heading text-text-primary">
             Request details
           </h2>
+
+          {categoriesError && (
+            <StatusBanner variant="error" className="flex w-full">
+              {categoriesError}
+            </StatusBanner>
+          )}
 
           {apiError && (
             <StatusBanner variant="error" className="flex w-full">
@@ -289,8 +393,8 @@ export function CreateTicketPage() {
                   className="h-11 w-full appearance-none rounded-control border border-border bg-surface px-3.5 pr-9 text-sm text-text-primary outline-none transition-colors focus:border-primary"
                 >
                   {TICKET_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
+                    <option key={type.value} value={type.value}>
+                      {type.label}
                     </option>
                   ))}
                 </select>
@@ -312,10 +416,15 @@ export function CreateTicketPage() {
               {/* Mobile: tombol buka fullscreen category picker */}
               <button
                 type="button"
+                disabled={isLoadingCategories || categories.length === 0}
                 onClick={() => setCategoryPickerOpen(true)}
-                className="flex h-11 w-full items-center justify-between rounded-control border border-border bg-surface px-3.5 text-left text-sm text-text-primary outline-none transition-colors focus:border-primary md:hidden"
+                className="flex h-11 w-full items-center justify-between rounded-control border border-border bg-surface px-3.5 text-left text-sm text-text-primary outline-none transition-colors focus:border-primary disabled:opacity-60 md:hidden"
               >
-                <span>{form.category}</span>
+                <span>
+                  {isLoadingCategories
+                    ? "Loading categories..."
+                    : selectedCategory?.name || "Select category"}
+                </span>
                 <ChevronDown
                   className="h-4 w-4 text-text-secondary"
                   aria-hidden="true"
@@ -326,21 +435,35 @@ export function CreateTicketPage() {
               <div className="relative hidden md:block">
                 <select
                   id="category"
-                  value={form.category}
-                  onChange={handleChange("category")}
-                  className="h-11 w-full appearance-none rounded-control border border-border bg-surface px-3.5 pr-9 text-sm text-text-primary outline-none transition-colors focus:border-primary"
+                  value={form.categoryId}
+                  onChange={handleChange("categoryId")}
+                  disabled={isLoadingCategories || categories.length === 0}
+                  className={cn(
+                    "h-11 w-full appearance-none rounded-control border bg-surface px-3.5 pr-9 text-sm text-text-primary outline-none transition-colors focus:border-primary disabled:opacity-60",
+                    errors.categoryId ? "border-red-500" : "border-border",
+                  )}
                 >
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat.label} value={cat.label}>
-                      {cat.label}
-                    </option>
-                  ))}
+                  {isLoadingCategories ? (
+                    <option value="">Loading categories...</option>
+                  ) : categories.length === 0 ? (
+                    <option value="">No categories available</option>
+                  ) : (
+                    categories.map((cat) => (
+                      <option key={cat.id} value={String(cat.id)}>
+                        {cat.name}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <ChevronDown
                   className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-text-secondary"
                   aria-hidden="true"
                 />
               </div>
+
+              {errors.categoryId && (
+                <p className="text-xs text-red-600">{errors.categoryId}</p>
+              )}
             </div>
           </div>
 
@@ -361,8 +484,8 @@ export function CreateTicketPage() {
                   className="h-11 w-full appearance-none rounded-control border border-border bg-surface px-3.5 pr-9 text-sm text-text-primary outline-none transition-colors focus:border-primary"
                 >
                   {PRIORITIES.map((priority) => (
-                    <option key={priority} value={priority}>
-                      {priority}
+                    <option key={priority.value} value={priority.value}>
+                      {priority.label}
                     </option>
                   ))}
                 </select>
@@ -434,7 +557,12 @@ export function CreateTicketPage() {
             >
               Cancel
             </AppButton>
-            <AppButton type="submit" variant="primary" isLoading={isSubmitting}>
+            <AppButton
+              type="submit"
+              variant="primary"
+              isLoading={isSubmitting}
+              disabled={isLoadingCategories || categories.length === 0}
+            >
               Submit Ticket
             </AppButton>
           </div>
@@ -513,6 +641,7 @@ export function CreateTicketPage() {
           variant="primary"
           className="h-11 w-full md:hidden"
           isLoading={isSubmitting}
+          disabled={isLoadingCategories || categories.length === 0}
         >
           Submit Ticket
         </AppButton>
@@ -593,8 +722,9 @@ export function CreateTicketPage() {
               What happens next?
             </h3>
             <p className="text-xs leading-relaxed text-text-secondary">
-              {supportTeam} receives the ticket. You’ll see updates in My
-              Tickets and Notifications.
+              {supportTeam !== "—" ? supportTeam : "The assigned support team"}{" "}
+              receives the ticket. You’ll see updates in My Tickets and
+              Notifications.
             </p>
           </div>
         </Card>

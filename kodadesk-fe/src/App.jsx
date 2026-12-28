@@ -11,7 +11,7 @@ import { MyTicketsPage } from "./pages/tickets/MyTicketPage";
 import { TicketDetailPage } from "./pages/tickets/TicketDetailPage";
 import { NotificationsPage } from "./pages/notifications/NotificationsPage";
 import { RegisterCompletePage } from "./pages/auth/RegisterCompletePage";
-import { AssignedTicketsPage } from "./pages/tickets/components/AssignedTicketPage";
+import { AssignedTicketsPage } from "./pages/tickets/AssignedTicketPage";
 import { ApprovalRequestsPage } from "./pages/approvals/ApprovalRequestsPage";
 import { ApprovalDetailPage } from "./pages/approvals/ApprovalDetailPage";
 import { TeamTicketsPage } from "./pages/tickets/TeamTicketPage";

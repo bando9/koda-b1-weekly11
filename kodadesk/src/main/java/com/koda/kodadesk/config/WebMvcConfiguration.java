@@ -31,10 +31,10 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 
         registry.addMapping("/api/**")
                 .allowedOrigins(allowedOrigins)
-                .allowedMethods("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH")
+                .allowedMethods("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
                 .allowedHeaders(HttpHeaders.ACCEPT, HttpHeaders.CONTENT_TYPE)
                 .exposedHeaders(HttpHeaders.CONTENT_DISPOSITION, HttpHeaders.LOCATION, CorrelationIdFilter.HEADER_NAME)
-                .allowCredentials(false)
+                .allowCredentials(true)
                 .maxAge(600);
     }
 }

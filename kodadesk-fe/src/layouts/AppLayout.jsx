@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { ChevronDown, Headset, LayoutGrid, Menu } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { ChevronDown, Headset, LayoutGrid, LogOut, Menu } from "lucide-react";
 import { getNavGroupsForRoles } from "@/config/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
@@ -51,7 +51,7 @@ function getMobileNavItems(navGroups, roles = []) {
     .filter(Boolean);
 }
 
-function SidebarContent({ navGroups, user, onItemClick }) {
+function SidebarContent({ navGroups, user, onItemClick, onLogout }) {
   const displayName = user?.fullName || user?.name || user?.username || "User";
   const roleLabel = formatRoleLabel(user?.roles);
 
@@ -100,7 +100,7 @@ function SidebarContent({ navGroups, user, onItemClick }) {
       </nav>
 
       {/* Bottom User Card */}
-      <div className="border-t border-white/10 p-4">
+      <div className="flex flex-col gap-2 border-t border-white/10 p-4">
         <Link
           to="/profile"
           onClick={onItemClick}
@@ -124,13 +124,23 @@ function SidebarContent({ navGroups, user, onItemClick }) {
             aria-hidden="true"
           />
         </Link>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="flex min-h-9 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200"
+        >
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Sign Out</span>
+        </button>
       </div>
     </div>
   );
 }
 
 export function AppLayout() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -152,11 +162,21 @@ export function AppLayout() {
     : "Workspace";
   const pageLabel = currentItem?.label || "Dashboard";
 
+  const handleLogout = async () => {
+    setMobileOpen(false);
+    await logout();
+    navigate("/login", { replace: true });
+  };
+
   return (
     <div className="flex min-h-screen w-full bg-background">
       {/* Sidebar Desktop (248px) */}
       <aside className="hidden shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen lg:w-sidebar">
-        <SidebarContent navGroups={navGroups} user={user} />
+        <SidebarContent
+          navGroups={navGroups}
+          user={user}
+          onLogout={handleLogout}
+        />
       </aside>
 
       {/* Main Column */}
@@ -256,6 +276,17 @@ export function AppLayout() {
                   );
                 })}
               </nav>
+
+              <div className="mt-2 border-t border-white/10 pt-2">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-3.5 rounded-xl px-3 py-3 text-sm font-medium text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200"
+                >
+                  <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
             </div>
 
             <button

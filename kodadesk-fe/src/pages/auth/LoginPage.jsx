@@ -5,9 +5,11 @@ import { FormField } from "@/components/shared/FormField";
 import { AppButton } from "@/components/shared/AppButton";
 import { StatusBanner } from "@/components/shared/StatusBanner";
 import { useNavigate } from "react-router";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function LoginPage({ onLoginSuccess, initialError = "" }) {
-  const [form, setForm] = useState({ username: "", password: "" });
+  const { login } = useAuth();
+  const [form, setForm] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState(initialError);
@@ -26,7 +28,7 @@ export function LoginPage({ onLoginSuccess, initialError = "" }) {
     e.preventDefault();
 
     const nextErrors = {};
-    if (!form.username.trim()) nextErrors.username = "Username is required.";
+    if (!form.email.trim()) nextErrors.email = "email is required.";
     if (!form.password) nextErrors.password = "Password is required.";
 
     if (Object.keys(nextErrors).length > 0) {
@@ -38,11 +40,13 @@ export function LoginPage({ onLoginSuccess, initialError = "" }) {
     setApiError("");
 
     try {
-      // TODO: Ganti dengan panggilan API Login DTO kamu
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      onLoginSuccess?.(form);
+      const loggedInUser = await login({
+        email: form.email.trim(),
+        password: form.password,
+      });
+      onLoginSuccess?.(loggedInUser);
+      navigate("/dashboard", { replace: true });
     } catch (err) {
-      // Pertahankan input ketika gagal sesuai foundation rules
       setApiError(
         err?.message ||
           "Unable to sign in. Check your credentials and try again.",
@@ -74,14 +78,14 @@ export function LoginPage({ onLoginSuccess, initialError = "" }) {
           noValidate
         >
           <FormField
-            id="username"
-            label="Username"
+            id="email"
+            label="email"
             type="text"
-            placeholder="Enter your username"
-            value={form.username}
-            onChange={handleChange("username")}
-            error={errors.username}
-            autoComplete="username"
+            placeholder="Enter your email"
+            value={form.email}
+            onChange={handleChange("email")}
+            error={errors.email}
+            autoComplete="email"
             required
           />
 

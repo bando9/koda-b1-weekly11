@@ -66,13 +66,13 @@ function SidebarContent({ navGroups, user, onItemClick }) {
       </div>
 
       {/* Navigation Groups */}
-      <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-4">
+      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-3 scrollbar-none [&::-webkit-scrollbar]:hidden">
         {navGroups.map((group) => (
-          <div key={group.id} className="flex flex-col gap-1.5">
+          <div key={group.id} className="flex flex-col gap-1">
             <p className="px-3 text-[10px] font-semibold tracking-widest text-slate-400 uppercase">
               {group.label}
             </p>
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-0.5">
               {group.items.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -82,7 +82,7 @@ function SidebarContent({ navGroups, user, onItemClick }) {
                     onClick={onItemClick}
                     className={({ isActive }) =>
                       cn(
-                        "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                        "flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
                         isActive
                           ? "bg-white/15 text-white"
                           : "text-slate-300 hover:bg-white/10 hover:text-white",

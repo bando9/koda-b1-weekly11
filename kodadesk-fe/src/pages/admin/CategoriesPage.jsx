@@ -1,0 +1,440 @@
+import { useMemo, useState } from "react";
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Search,
+} from "lucide-react";
+import { Card } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { AppButton } from "@/components/shared/AppButton";
+import { cn } from "@/lib/utils";
+import { CategoryFormModal } from "./components/CategoryFormModal";
+
+const TEAM_OPTIONS = [
+  { label: "All teams", value: "ALL" },
+  { label: "IT Support", value: "IT Support" },
+];
+
+const APPROVAL_OPTIONS = [
+  { label: "Any", value: "ALL" },
+  { label: "Yes", value: "YES" },
+  { label: "No", value: "NO" },
+];
+
+const STATUS_OPTIONS = [
+  { label: "All statuses", value: "ALL" },
+  { label: "Active", value: "ACTIVE" },
+  { label: "Inactive", value: "INACTIVE" },
+];
+
+// Mock data sementara sesuai screenshot adm-categories.png
+// Nanti tinggal diganti fetch GET /api/admin/categories
+const INITIAL_CATEGORIES = [
+  {
+    id: "hardware-repair",
+    name: "Hardware Repair",
+    description: "Issues related to laptops, monitors, and peripherals.",
+    supportTeam: "IT Support",
+    requiresApproval: false,
+    active: true,
+  },
+  {
+    id: "access-request",
+    name: "Access Request",
+    description: "Requests for access to internal systems.",
+    supportTeam: "IT Support",
+    requiresApproval: true,
+    active: true,
+  },
+  {
+    id: "asset-request",
+    name: "Asset Request",
+    description: "Requests for new hardware or equipment.",
+    supportTeam: "IT Support",
+    requiresApproval: true,
+    active: true,
+  },
+];
+
+export function CategoriesPage() {
+  const [categories, setCategories] = useState(INITIAL_CATEGORIES);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [teamFilter, setTeamFilter] = useState("ALL");
+  const [approvalFilter, setApprovalFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [successBanner, setSuccessBanner] = useState(null);
+
+  const filteredCategories = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    return categories.filter((cat) => {
+      if (teamFilter !== "ALL" && cat.supportTeam !== teamFilter) {
+        return false;
+      }
+      if (approvalFilter === "YES" && !cat.requiresApproval) {
+        return false;
+      }
+      if (approvalFilter === "NO" && cat.requiresApproval) {
+        return false;
+      }
+      if (statusFilter === "ACTIVE" && !cat.active) {
+        return false;
+      }
+      if (statusFilter === "INACTIVE" && cat.active) {
+        return false;
+      }
+      if (q && !cat.name.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [categories, searchQuery, teamFilter, approvalFilter, statusFilter]);
+
+  const handleReset = () => {
+    setSearchQuery("");
+    setTeamFilter("ALL");
+    setApprovalFilter("ALL");
+    setStatusFilter("ALL");
+  };
+
+  const handleOpenCreate = () => {
+    setEditingCategory(null);
+    setModalOpen(true);
+  };
+
+  const handleOpenEdit = (category) => {
+    setEditingCategory(category);
+    setModalOpen(true);
+  };
+
+  const handleSubmitCategory = (payload) => {
+    if (payload.id) {
+      // Edit mode
+      setCategories((prev) =>
+        prev.map((cat) =>
+          cat.id === payload.id ? { ...cat, ...payload } : cat,
+        ),
+      );
+      setSuccessBanner({
+        title: "Category updated",
+        message: payload.requiresApproval
+          ? `${payload.name} requires approval for new tickets. Existing approvals are unchanged.`
+          : `${payload.name} does not require approval for new tickets. Existing approvals are unchanged.`,
+      });
+    } else {
+      // Create mode
+      const newCategory = {
+        ...payload,
+        id: `${payload.name.toLowerCase().replace(/\s+/g, "-")}-${Date.now()}`,
+      };
+      setCategories((prev) => [...prev, newCategory]);
+      setSuccessBanner({
+        title: "Category created",
+        message: `${payload.name} has been added to ${payload.supportTeam}.`,
+      });
+    }
+    setModalOpen(false);
+    setEditingCategory(null);
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-page-heading text-text-primary">Categories</h1>
+          <p className="text-body text-text-secondary">
+            Configure ticket routing and supervisor approval requirements.
+          </p>
+        </div>
+
+        <AppButton
+          variant="primary"
+          onClick={handleOpenCreate}
+          className="w-full sm:w-auto"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Create Category</span>
+        </AppButton>
+      </div>
+
+      {/* Success Banner (Category updated / created) */}
+      {successBanner && (
+        <div className="flex items-start gap-3 rounded-control border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800">
+          <Check
+            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+            aria-hidden="true"
+          />
+          <div className="flex flex-col text-sm">
+            <span className="font-semibold">{successBanner.title}</span>
+            <span className="text-xs text-emerald-700">
+              {successBanner.message}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Filter Card */}
+      <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-5 shadow-none lg:flex-row lg:items-end">
+        {/* Search */}
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <label
+            htmlFor="category-search-input"
+            className="text-xs font-semibold text-text-primary"
+          >
+            Search
+          </label>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-text-secondary"
+              aria-hidden="true"
+            />
+            <input
+              id="category-search-input"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search categories"
+              className="h-10 w-full rounded-control border border-border bg-surface pr-3.5 pl-10 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary focus:border-primary"
+            />
+          </div>
+        </div>
+
+        {/* Support team */}
+        <div className="flex w-full flex-col gap-1.5 sm:w-40">
+          <label
+            htmlFor="category-team-filter"
+            className="text-xs font-semibold text-text-primary"
+          >
+            Support team
+          </label>
+          <div className="relative">
+            <select
+              id="category-team-filter"
+              value={teamFilter}
+              onChange={(e) => setTeamFilter(e.target.value)}
+              className="h-10 w-full appearance-none rounded-control border border-border bg-surface pr-9 pl-3.5 text-sm text-text-primary outline-none transition-colors focus:border-primary"
+            >
+              {TEAM_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-text-secondary"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+
+        {/* Approval required */}
+        <div className="flex w-full flex-col gap-1.5 sm:w-40">
+          <label
+            htmlFor="category-approval-filter"
+            className="text-xs font-semibold text-text-primary"
+          >
+            Approval required
+          </label>
+          <div className="relative">
+            <select
+              id="category-approval-filter"
+              value={approvalFilter}
+              onChange={(e) => setApprovalFilter(e.target.value)}
+              className="h-10 w-full appearance-none rounded-control border border-border bg-surface pr-9 pl-3.5 text-sm text-text-primary outline-none transition-colors focus:border-primary"
+            >
+              {APPROVAL_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-text-secondary"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+
+        {/* Status */}
+        <div className="flex w-full flex-col gap-1.5 sm:w-36">
+          <label
+            htmlFor="category-status-filter"
+            className="text-xs font-semibold text-text-primary"
+          >
+            Status
+          </label>
+          <div className="relative">
+            <select
+              id="category-status-filter"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-10 w-full appearance-none rounded-control border border-border bg-surface pr-9 pl-3.5 text-sm text-text-primary outline-none transition-colors focus:border-primary"
+            >
+              {STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-text-secondary"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+
+        {/* Reset */}
+        <button
+          type="button"
+          onClick={handleReset}
+          className="h-10 shrink-0 px-3 text-sm font-semibold text-primary hover:underline"
+        >
+          Reset
+        </button>
+      </Card>
+
+      {/* Table Card */}
+      <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-b border-border bg-background/60 hover:bg-background/60">
+                <TableHead className="px-6 text-xs font-semibold text-text-secondary uppercase">
+                  Category Name
+                </TableHead>
+                <TableHead className="text-xs font-semibold text-text-secondary uppercase">
+                  Support Team
+                </TableHead>
+                <TableHead className="text-xs font-semibold text-text-secondary uppercase">
+                  Approval Required
+                </TableHead>
+                <TableHead className="text-xs font-semibold text-text-secondary uppercase">
+                  Status
+                </TableHead>
+                <TableHead className="px-6 text-xs font-semibold text-text-secondary uppercase">
+                  Action
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+
+            <TableBody>
+              {filteredCategories.map((cat) => (
+                <TableRow
+                  key={cat.id}
+                  className="border-b border-border transition-colors hover:bg-background/40"
+                >
+                  <TableCell className="px-6 py-4 font-semibold text-text-primary">
+                    {cat.name}
+                  </TableCell>
+                  <TableCell className="py-4 text-text-secondary">
+                    {cat.supportTeam}
+                  </TableCell>
+                  <TableCell className="py-4 text-text-secondary">
+                    {cat.requiresApproval ? "Yes" : "No"}
+                  </TableCell>
+                  <TableCell className="py-4">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+                        cat.active
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-slate-100 text-slate-600",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          cat.active ? "bg-emerald-600" : "bg-slate-500",
+                        )}
+                      />
+                      {cat.active ? "Active" : "Inactive"}
+                    </span>
+                  </TableCell>
+                  <TableCell className="px-6 py-4">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(cat)}
+                      className="text-sm font-semibold text-primary hover:underline"
+                    >
+                      Edit
+                    </button>
+                  </TableCell>
+                </TableRow>
+              ))}
+
+              {filteredCategories.length === 0 && (
+                <TableRow>
+                  <TableCell
+                    colSpan={5}
+                    className="py-10 text-center text-sm text-text-secondary"
+                  >
+                    No matching categories found.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* Footer / Pagination */}
+        <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
+          <span>
+            {filteredCategories.length === 0
+              ? "Showing 0 categories"
+              : `Showing 1–${filteredCategories.length} of ${filteredCategories.length} categories`}
+          </span>
+          <div className="flex items-center gap-3">
+            <span>Rows: 10</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled
+                aria-label="Previous page"
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-text-secondary disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary font-semibold text-white">
+                1
+              </span>
+              <button
+                type="button"
+                disabled
+                aria-label="Next page"
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-text-secondary disabled:opacity-40"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Modal Create / Edit Category */}
+      <CategoryFormModal
+        key={editingCategory?.id || "create-category"}
+        open={modalOpen}
+        onOpenChange={(open) => {
+          setModalOpen(open);
+          if (!open) setEditingCategory(null);
+        }}
+        initialData={editingCategory}
+        onSubmit={handleSubmitCategory}
+      />
+    </div>
+  );
+}

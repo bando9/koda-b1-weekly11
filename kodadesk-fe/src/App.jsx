@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes } from "react-router";
 import Example from "./pages/Example";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { LoginPage } from "./pages/auth/LoginPage";
@@ -15,10 +15,19 @@ import { AssignedTicketsPage } from "./pages/tickets/components/AssignedTicketPa
 import { ApprovalRequestsPage } from "./pages/approvals/ApprovalRequestsPage";
 import { ApprovalDetailPage } from "./pages/approvals/ApprovalDetailPage";
 import { TeamTicketsPage } from "./pages/tickets/TeamTicketPage";
+import { UserManagementPage } from "./pages/admin/UserManagementPage";
+import { UserDetailPage } from "./pages/admin/UserDetailPage";
+import { AuditLogsPage } from "./pages/admin/AuditLogsPage";
+import { CategoriesPage } from "./pages/admin/CategoriesPage";
+import { SupportTeamDetailPage } from "./pages/admin/SupportTeamDetailPage";
+import { SupportTeamsPage } from "./pages/admin/SupportTeamsPage";
+import { MyProfilePage } from "./pages/profile/MyProfilePage";
+import { ReportsPage } from "./pages/reports/ReportsPage";
 
 function App() {
   return (
     <Routes>
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="/example" element={<Example />} />
       <Route path="/register/complete" element={<RegisterCompletePage />} />
 
@@ -32,6 +41,7 @@ function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/tickets/:id" element={<TicketDetailPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/profile" element={<MyProfilePage />} />
 
           <Route element={<RoleGuard allowedRoles={["REQUESTER"]} />}>
             <Route path="/tickets/new" element={<CreateTicketPage />} />
@@ -46,6 +56,22 @@ function App() {
             <Route path="/team-tickets" element={<TeamTicketsPage />} />
             <Route path="/approvals" element={<ApprovalRequestsPage />} />
             <Route path="/approvals/:id" element={<ApprovalDetailPage />} />
+          </Route>
+
+          <Route element={<RoleGuard allowedRoles={["ADMIN"]} />}>
+            <Route path="/admin/users" element={<UserManagementPage />} />
+            <Route path="/admin/users/:id" element={<UserDetailPage />} />
+            <Route path="/admin/support-teams" element={<SupportTeamsPage />} />
+            <Route
+              path="/admin/support-teams/:id"
+              element={<SupportTeamDetailPage />}
+            />
+            <Route path="/admin/categories" element={<CategoriesPage />} />
+            <Route path="/admin/audit-logs" element={<AuditLogsPage />} />
+          </Route>
+
+          <Route element={<RoleGuard allowedRoles={["SUPERVISOR", "ADMIN"]} />}>
+            <Route path="/reports" element={<ReportsPage />} />
           </Route>
         </Route>
       </Route>

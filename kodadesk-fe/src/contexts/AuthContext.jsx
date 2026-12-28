@@ -32,7 +32,7 @@ const MOCK_USERS = {
 
 // Ubah value di bawah ini untuk ganti role saat testing:
 // "REQUESTER" | "AGENT" | "SUPERVISOR" | "ADMIN" | null (belum login)
-const INITIAL_MOCK_ROLE = "SUPERVISOR";
+const INITIAL_MOCK_ROLE = "ADMIN";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(

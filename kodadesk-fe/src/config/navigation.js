@@ -73,7 +73,7 @@ export const NAV_GROUPS = [
       },
       {
         label: "Support Teams",
-        path: "/admin/teams",
+        path: "/admin/support-teams",
         icon: UsersRound,
         allowedRoles: ["ADMIN"],
       },
@@ -91,7 +91,7 @@ export const NAV_GROUPS = [
       },
       {
         label: "Reports",
-        path: "/admin/reports",
+        path: "/reports",
         icon: BarChart3,
         allowedRoles: ["ADMIN"],
       },

@@ -11,7 +11,7 @@ public enum AllowedFileType {
     JPEG(
             Set.of("jpg", "jpeg"), "image/jpeg"),
     PNG(Set.of("png"), "image/png"),
-    DOCX(Set.of("docs"), "application/vnd.openxmlformats-officedocument" + ".wordprocessingml.document");
+    PDF(Set.of("pdf"), "application/pdf");
 
     private final Set<String> extentions;
     private final String contentType;
@@ -30,6 +30,6 @@ public enum AllowedFileType {
                 .filter(type -> type.extentions.contains(extention))
                 .findFirst()
                 .orElseThrow(() -> new AttachmentException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                        "File extention is not allowed"));
+                        "File type is not allowed. Only JPG, JPEG, PNG, or PDF files are accepted"));
     }
 }

@@ -1,4 +1,4 @@
-import { apiFetch } from "@/services/api";
+import { apiDownload, apiFetch } from "@/services/api";
 
 function toQueryString(params = {}) {
   const qs = new URLSearchParams();
@@ -35,6 +35,24 @@ export const ticketApi = {
       body: formData,
     });
   },
+
+  uploadCommentAttachment: (ticketId, commentId, file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiFetch(
+      `/api/tickets/${ticketId}/comments/${commentId}/attachments`,
+      { method: "POST", body: formData },
+    );
+  },
+
+  // Backend hanya mengembalikan attachment yang boleh dilihat user (internal note disaring)
+  getAttachments: (ticketId) => apiFetch(`/api/tickets/${ticketId}/attachments`),
+
+  downloadAttachment: (ticketId, attachmentId, filename) =>
+    apiDownload(
+      `/api/tickets/${ticketId}/attachments/${attachmentId}/download`,
+      filename,
+    ),
 
   // List tickets (sesuaikan path jika MyTickets / AssignedTickets di controller kamu pakai query param)
   getMyTickets: (params = {}) =>

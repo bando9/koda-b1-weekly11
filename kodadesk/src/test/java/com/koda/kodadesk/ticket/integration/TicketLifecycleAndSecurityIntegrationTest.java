@@ -10,25 +10,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.servlet.http.Cookie;
+
+import com.koda.kodadesk.auth.enums.RoleCode;
 import com.koda.kodadesk.auth.repositories.UserRepository;
+import com.koda.kodadesk.support.AbstractIntegrationTest;
+import com.koda.kodadesk.supportteammember.enums.TeamMemberRole;
 import com.koda.kodadesk.ticket.histories.repositories.TicketHistoryRepository;
 import com.koda.kodadesk.ticket.repositories.TicketRepository;
 
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@ActiveProfiles("test")
 @Transactional
-class TicketLifecycleAndSecurityIntegrationTest {
+class TicketLifecycleAndSecurityIntegrationTest extends AbstractIntegrationTest {
 
   @Autowired
   private MockMvc mockMvc;
@@ -124,15 +123,23 @@ class TicketLifecycleAndSecurityIntegrationTest {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED) // version is bumped on commit/flush
   @DisplayName("SUPERVISOR dapat assign tiket ke AGENT aktif, dan version lama memicu 409 Conflict")
   void assignTicket_ShouldSucceedAndRejectStaleVersionWith409() throws Exception {
-    registerUser("req.assign", "EMP-9105", "Requester Assign", "req.assign@koda.local", "PasswordKuat123!");
-    String reqToken = loginAndExtractToken("req.assign@koda.local", "PasswordKuat123!");
-    long ticketId = createTicketAsRequester(reqToken, 1L, "Monitor berkedip");
+    var team = createTeam("Assign Team");
+    var category = createCategory(team, "Assign Category", false);
+    var supervisor = createUser("spv.assign", RoleCode.SUPERVISOR);
+    var agentA = createUser("agent.assign.a", RoleCode.AGENT);
+    var agentB = createUser("agent.assign.b", RoleCode.AGENT);
+    addMember(team, supervisor, TeamMemberRole.SUPERVISOR);
+    addMember(team, agentA, TeamMemberRole.AGENT);
+    addMember(team, agentB, TeamMemberRole.AGENT);
 
-    // Gunakan akun seeded dari Flyway R__seed_dev_master_data.sql (sesuaikan
-    // password jika berbeda)
-    String spvToken = loginAndExtractToken("budi.spv@kodadesk.local", "PasswordKuat123!");
+    var requester = createUser("req.assign", RoleCode.REQUESTER);
+    String reqToken = loginAndExtractToken(requester.getEmail(), PASSWORD);
+    long ticketId = createTicketAsRequester(reqToken, category.getId(), "Monitor berkedip");
+
+    String spvToken = loginAndExtractToken(supervisor.getEmail(), PASSWORD);
 
     // Assign pertama dengan version = 0 berhasil (version naik jadi 1)
     mockMvc.perform(patch("/api/tickets/" + ticketId + "/assign")
@@ -140,10 +147,10 @@ class TicketLifecycleAndSecurityIntegrationTest {
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
             {
-              "agentUserId": 3,
+              "agentUserId": %d,
               "version": 0
             }
-            """))
+            """.formatted(agentA.getId())))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("OPEN"))
         .andExpect(jsonPath("$.version").value(1));
@@ -154,10 +161,10 @@ class TicketLifecycleAndSecurityIntegrationTest {
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
             {
-              "agentUserId": 4,
+              "agentUserId": %d,
               "version": 0
             }
-            """))
+            """.formatted(agentB.getId())))
         .andExpect(status().isConflict());
   }
 
@@ -174,8 +181,8 @@ class TicketLifecycleAndSecurityIntegrationTest {
     mockMvc.perform(get("/api/tickets/summary")
         .header("Authorization", "Bearer " + reqToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.total").value(2))
-        .andExpect(jsonPath("$.OPEN").value(2));
+        .andExpect(jsonPath("$.totalTickets").value(2))
+        .andExpect(jsonPath("$.byStatus[?(@.status == 'OPEN')].count").value(2));
   }
 
   // ==================== HELPER METHODS ====================
@@ -219,7 +226,7 @@ class TicketLifecycleAndSecurityIntegrationTest {
   }
 
   private String loginAndExtractToken(String email, String password) throws Exception {
-    String loginResponse = mockMvc.perform(post("/api/auth/login")
+    Cookie accessToken = mockMvc.perform(post("/api/auth/login")
         .contentType(MediaType.APPLICATION_JSON)
         .content("""
             {
@@ -228,9 +235,9 @@ class TicketLifecycleAndSecurityIntegrationTest {
             }
             """.formatted(email, password)))
         .andExpect(status().isOk())
-        .andReturn().getResponse().getContentAsString();
+        .andReturn().getResponse().getCookie("access_token");
 
-    JsonNode json = objectMapper.readTree(loginResponse);
-    return json.get("accessToken").asText();
+    assertThat(accessToken).isNotNull();
+    return accessToken.getValue();
   }
 }

@@ -27,6 +27,7 @@ import com.koda.kodadesk.ticket.approval.dtos.TicketApprovalResponse;
 import com.koda.kodadesk.ticket.approval.models.TicketApproval;
 import com.koda.kodadesk.ticket.approval.repositories.TicketApprovalRepository;
 import com.koda.kodadesk.ticket.exceptions.AccessDeniedException;
+import com.koda.kodadesk.ticket.exceptions.ConflictException;
 import com.koda.kodadesk.ticket.exceptions.ResourceNotFoundException;
 import com.koda.kodadesk.ticket.histories.services.TicketHistoryService;
 import com.koda.kodadesk.ticket.models.Ticket;
@@ -56,7 +57,7 @@ public class TicketApprovalService {
                         () -> new ResourceNotFoundException("Approval request not found for ticket id: " + ticketId));
 
         if (!approval.isPending()) {
-            throw new IllegalStateException("Approval request already has a final status");
+            throw new ConflictException("Approval request already has a final status: " + approval.getStatus());
         }
 
         return approval;

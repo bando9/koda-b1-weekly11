@@ -12,5 +12,6 @@ public interface AttachmentRepository extends JpaRepository<TicketAttachment, Lo
     @EntityGraph(attributePaths = { "ticket", "ticket.requester", "ticket.supportTeam", "comment", "uploadedBy" })
     Optional<TicketAttachment> findWithAccessInfoById(Long id);
 
+    @EntityGraph(attributePaths = { "ticket", "comment", "uploadedBy" })
     List<TicketAttachment> findAllByTicketIdOrderByCreatedAtAsc(Long ticketId);
 }

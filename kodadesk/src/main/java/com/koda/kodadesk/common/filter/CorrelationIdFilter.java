@@ -31,11 +31,11 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
 
         try {
             filterChain.doFilter(request, response);
-        } catch (Exception e) {
+        } finally {
             if (previousValue == null) {
                 MDC.remove(MDC_KEY);
             } else {
-                MDC.put(MDC_KEY, correlationId);
+                MDC.put(MDC_KEY, previousValue);
             }
         }
     }

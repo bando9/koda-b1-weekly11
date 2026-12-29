@@ -36,6 +36,11 @@ public interface SupportTeamMemberRepository extends JpaRepository<SupportTeamMe
 
         // ==========
 
+        @EntityGraph(attributePaths = { "user" })
+        List<SupportTeamMember> findBySupportTeamIdAndMemberRoleAndIsActiveTrue(
+                        Long supportTeamId,
+                        TeamMemberRole memberRole);
+
         Optional<SupportTeamMember> findBySupportTeamIdAndUserIdAndIsActiveTrue(Long supportTeamId, Long userId);
 
         boolean existsBySupportTeamIdAndUserIdAndMemberRoleAndIsActiveTrue(

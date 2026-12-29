@@ -26,6 +26,8 @@ import { ReasonActionModal } from "@/components/shared/ReasonActionModal";
 import { AssignAgentModal } from "@/components/shared/AssignAgentModal";
 import { TicketPreviewBox } from "@/components/shared/TicketPreviewBox";
 import { formatDateTimeWIB } from "@/lib/dateFormat";
+import { normalizeAttachment, uploadErrorMessage } from "@/lib/attachments";
+import { saveBlob } from "@/services/api";
 import { approvalApi } from "@/services/approvalApi";
 
 const PRIORITY_TEXT_MAP = {
@@ -112,6 +114,8 @@ export function TicketDetailPage() {
   const isAgent = normalizedRoles.includes("AGENT");
   const isSupervisor = normalizedRoles.includes("SUPERVISOR");
   const isRequester = normalizedRoles.includes("REQUESTER");
+  const isStaff =
+    isAgent || isSupervisor || normalizedRoles.includes("ADMIN");
 
   const [ticket, setTicket] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -134,13 +138,28 @@ export function TicketDetailPage() {
       : "My Tickets";
 
   const fetchTicketData = useCallback(async () => {
-    const [ticketRes, commentsRes, historiesRes, approvalRes] =
+    const [ticketRes, commentsRes, historiesRes, approvalRes, attachmentsRes] =
       await Promise.all([
         ticketApi.getTicketById(id),
         ticketApi.getTicketComments(id).catch(() => []),
         ticketApi.getTicketHistories(id).catch(() => []),
         approvalApi.getByTicketId(id).catch(() => null),
+        ticketApi.getAttachments(id).catch(() => []),
       ]);
+
+    // Backend sudah menyaring attachment internal note untuk REQUESTER;
+    // filter ulang di sini sebagai lapisan defensif.
+    const attachments = (Array.isArray(attachmentsRes) ? attachmentsRes : [])
+      .map(normalizeAttachment)
+      .filter((att) => isStaff || !att.internal);
+    const commentAttachments = new Map();
+    attachments
+      .filter((att) => att.commentId != null)
+      .forEach((att) => {
+        const list = commentAttachments.get(att.commentId) || [];
+        list.push(att);
+        commentAttachments.set(att.commentId, list);
+      });
 
     const approvalStatus = normalizeApprovalStatus(
       approvalRes?.status || ticketRes?.approvalStatus,
@@ -166,10 +185,14 @@ export function TicketDetailPage() {
       ...normalizeTicket(ticketRes),
       approvalStatus,
       approval,
-      comments: normalizeComments(commentsRes),
+      attachments: attachments.filter((att) => att.commentId == null),
+      comments: normalizeComments(commentsRes).map((comment) => ({
+        ...comment,
+        attachments: commentAttachments.get(comment.id) || [],
+      })),
       activities: normalizeActivities(historiesRes),
     };
-  }, [id]);
+  }, [id, isStaff]);
 
   const fetchTicket = useCallback(async () => {
     setLoadError("");
@@ -305,10 +328,43 @@ export function TicketDetailPage() {
     runTicketAction(() => ticketApi.continueTicket(ticket.id, ticket.version));
   };
 
-  const handleSendReply = (message, isInternal = false) => {
-    runTicketAction(() =>
-      ticketApi.addComment(ticket.id, { message, isInternal }),
-    );
+  // Kirim komentar lalu unggah attachment ke komentar tersebut.
+  // Error komentar dilempar ke form; attachment yang ditolak dikembalikan per file.
+  const handleSendReply = async (message, isInternal = false, files = []) => {
+    const created = await ticketApi.addComment(ticket.id, {
+      message,
+      isInternal,
+    });
+
+    const failedUploads = [];
+    for (const file of files) {
+      try {
+        await ticketApi.uploadCommentAttachment(ticket.id, created.id, file);
+      } catch (err) {
+        failedUploads.push(`${file.name} (${uploadErrorMessage(err)})`);
+      }
+    }
+
+    await fetchTicket();
+    return { failedUploads };
+  };
+
+  const handleDownloadAttachment = async (file) => {
+    setActionError("");
+    try {
+      const { blob, filename } = await ticketApi.downloadAttachment(
+        ticket.id,
+        file.id,
+        file.name,
+      );
+      saveBlob(blob, filename);
+    } catch (err) {
+      setActionError(
+        err?.status === 403
+          ? "You do not have permission to download this attachment."
+          : err?.message || "Failed to download attachment.",
+      );
+    }
   };
 
   const handleAssignAgent = (agentUserId) => {
@@ -453,15 +509,17 @@ export function TicketDetailPage() {
               {ticket.attachments.length > 0 && (
                 <div className="flex flex-col gap-1.5 pt-1">
                   {ticket.attachments.map((file) => (
-                    <div
+                    <button
                       key={file.id}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-primary"
+                      type="button"
+                      onClick={() => handleDownloadAttachment(file)}
+                      className="inline-flex w-fit items-center gap-1.5 text-left text-xs font-medium text-primary hover:underline"
                     >
                       <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>
                         {file.name} · {file.size}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -497,6 +555,7 @@ export function TicketDetailPage() {
                 canReply={permissions.canReply}
                 canAddInternalNote={permissions.canAddInternalNote}
                 onSendReply={handleSendReply}
+                onDownloadAttachment={handleDownloadAttachment}
               />
             )}
           </>
@@ -526,12 +585,14 @@ export function TicketDetailPage() {
             <TicketDescriptionCard
               description={ticket.description}
               attachments={ticket.attachments}
+              onDownloadAttachment={handleDownloadAttachment}
             />
             <TicketConversationCard
               comments={ticket.comments}
               canReply={permissions.canReply}
               canAddInternalNote={permissions.canAddInternalNote}
               onSendReply={handleSendReply}
+              onDownloadAttachment={handleDownloadAttachment}
             />
             <TicketActivityCard activities={ticket.activities} />
           </div>

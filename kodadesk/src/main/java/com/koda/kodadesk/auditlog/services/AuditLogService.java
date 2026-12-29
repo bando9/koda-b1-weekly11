@@ -21,6 +21,7 @@ import com.koda.kodadesk.auditlog.models.AuditEntityType;
 import com.koda.kodadesk.auditlog.models.AuditLog;
 import com.koda.kodadesk.auditlog.repositories.AuditLogRepository;
 import com.koda.kodadesk.common.aspect.TrackExecutionTime;
+import com.koda.kodadesk.common.filter.CorrelationIdFilter;
 import com.koda.kodadesk.ticket.dtos.PageResponse;
 
 import lombok.RequiredArgsConstructor;
@@ -32,7 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 public class AuditLogService {
     private final AuditLogRepository auditLogRepository;
     private final AuditLogProperties properties;
-    private final String CORRELATION_ID_KEY = "correlationId";
+    private static final String CORRELATION_ID_KEY = CorrelationIdFilter.MDC_KEY;
 
     private static final Set<String> SORTABLE_FIELDS = Set.of(
             "id",

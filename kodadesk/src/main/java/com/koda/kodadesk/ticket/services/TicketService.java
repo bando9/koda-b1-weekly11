@@ -139,6 +139,24 @@ public class TicketService {
                 "Ticket" + saved.getTicketNumber() + " has been created and delegate to "
                         + saved.getSupportTeam().getName() + " team");
 
+        if (category.isRequiresApproval()) {
+            supportTeamMemberRepository
+                    .findBySupportTeamIdAndMemberRoleAndIsActiveTrue(
+                            saved.getSupportTeam().getId(),
+                            TeamMemberRole.SUPERVISOR)
+                    .stream()
+                    .map(member -> member.getUser().getId())
+                    .filter(supervisorId -> !supervisorId.equals(requester.getId()))
+                    .distinct()
+                    .forEach(supervisorId -> publishNotification(
+                            supervisorId,
+                            saved.getId(),
+                            NotificationType.APPROVAL_REQUESTED,
+                            "Approval Requested",
+                            "Ticket " + saved.getTicketNumber() + " from " + requester.getFullName()
+                                    + " requires your approval"));
+        }
+
         return TicketResponse.from(saved);
     }
 
@@ -243,12 +261,15 @@ public class TicketService {
                 AuditEntityType.TICKET,
                 String.valueOf(ticket.getId()));
 
+        boolean isReassignment = oldAssignee != null;
         publishNotification(
                 agent.getId(),
                 ticket.getId(),
-                NotificationType.TICKET_ASSIGNED,
-                "Ticket Assigned",
-                "you have been assigned to ticket " + ticket.getTicketNumber());
+                isReassignment ? NotificationType.TICKET_REASSIGNED : NotificationType.TICKET_ASSIGNED,
+                isReassignment ? "Ticket Reassigned" : "Ticket Assigned",
+                isReassignment
+                        ? "Ticket " + ticket.getTicketNumber() + " has been reassigned to you"
+                        : "you have been assigned to ticket " + ticket.getTicketNumber());
 
         return ticket;
     }

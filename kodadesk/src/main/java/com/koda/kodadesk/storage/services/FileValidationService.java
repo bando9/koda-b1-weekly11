@@ -5,13 +5,13 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
-import java.util.Set;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 
-import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.tika.Tika;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -82,17 +82,24 @@ public class FileValidationService {
             detectedType = tika.detect(input);
         }
 
-        boolean docxContainer = expectedType == AllowedFileType.DOCX
-                && Set.of("application/zip", "application/x-tika-ooxml").contains(detectedType);
-
-        if (!expectedType.contentType().equals(detectedType) && !docxContainer)
+        // Tika inspects the magic bytes (file signature), not the client-declared type.
+        if (!expectedType.contentType().equals(detectedType))
             throw new AttachmentException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Detected file type does not match");
 
         switch (expectedType) {
-
             case JPEG, PNG -> validateImage(stagedFile, expectedType);
-            // case PDF -> validatePdf(stagedFile);
-            case DOCX -> validateDocx(stagedFile);
+            case PDF -> validatePdf(stagedFile);
+        }
+    }
+
+    private void validatePdf(Path file) {
+        try (PDDocument document = Loader.loadPDF(file.toFile())) {
+            if (document.isEncrypted() || document.getNumberOfPages() < 1)
+                throw invalidStructure();
+        } catch (AttachmentException e) {
+            throw e;
+        } catch (IOException | RuntimeException e) {
+            throw invalidStructure();
         }
     }
 
@@ -140,28 +147,6 @@ public class FileValidationService {
         } catch (IOException e) {
             throw invalidStructure();
         }
-    }
-
-    private void validateDocx(Path file) {
-        try (
-                InputStream input = Files.newInputStream(file);
-                XWPFDocument document = new XWPFDocument(input)) {
-            String mainContentType = document
-                    .getPackagePart()
-                    .getContentType();
-            String expectedMainType = "application/vnd.openxmlformats-"
-                    + "officedocument.wordprocessingml"
-                    + ".document.main+xml";
-
-            if (!expectedMainType.equals(mainContentType))
-                throw invalidStructure();
-        } catch (AttachmentException e) {
-            throw e;
-        } catch (IOException | RuntimeException e) {
-
-            throw invalidStructure();
-        }
-
     }
 
     private AttachmentException invalidStructure() {

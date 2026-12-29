@@ -1,7 +1,11 @@
 import { Card } from "@/components/ui/card";
 import { AttachmentItem } from "@/components/shared/AttachmentItem";
 
-export function TicketDescriptionCard({ description, attachments = [] }) {
+export function TicketDescriptionCard({
+  description,
+  attachments = [],
+  onDownloadAttachment,
+}) {
   return (
     <Card className="flex flex-col gap-4 rounded-surface border border-border bg-surface p-6 shadow-none">
       <h2 className="text-section-heading text-text-primary">Description</h2>
@@ -14,9 +18,10 @@ export function TicketDescriptionCard({ description, attachments = [] }) {
           {attachments.map((file) => (
             <AttachmentItem
               key={file.id || file.name}
+              status="uploaded"
               fileName={file.name}
               fileSize={file.size}
-              onDownload={() => console.log("Download:", file.name)}
+              onDownload={() => onDownloadAttachment?.(file)}
             />
           ))}
         </div>

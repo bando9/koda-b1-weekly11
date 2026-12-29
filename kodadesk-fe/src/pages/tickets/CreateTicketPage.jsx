@@ -8,6 +8,12 @@ import { StatusBanner } from "@/components/shared/StatusBanner";
 import { AppButton } from "@/components/shared/AppButton";
 import { AttachmentItem } from "@/components/shared/AttachmentItem";
 import { ticketApi } from "@/services/ticketApi";
+import {
+  ATTACHMENT_ACCEPT,
+  formatFileSize,
+  partitionAttachments,
+  uploadErrorMessage,
+} from "@/lib/attachments";
 
 const TICKET_TYPES = [
   { label: "Incident", value: "INCIDENT" },
@@ -21,15 +27,6 @@ const PRIORITIES = [
   { label: "Medium", value: "MEDIUM" },
   { label: "High", value: "HIGH" },
 ];
-
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
-
-function formatFileSize(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 // Normalisasi field kategori agar tahan terhadap variasi nama field DTO backend
 function normalizeCategories(raw) {
@@ -124,21 +121,9 @@ export function CreateTicketPage() {
   };
 
   const addFiles = (incomingFiles) => {
-    setFileError("");
-    const valid = [];
+    const { valid, errors: rejected } = partitionAttachments(incomingFiles);
 
-    for (const file of Array.from(incomingFiles)) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
-        setFileError("Only JPG, JPEG, PNG, or PDF files are allowed.");
-        continue;
-      }
-      if (file.size > MAX_FILE_SIZE) {
-        setFileError(`"${file.name}" exceeds the 5 MB limit.`);
-        continue;
-      }
-      valid.push(file);
-    }
-
+    setFileError(rejected.join(" "));
     if (valid.length > 0) {
       setFiles((prev) => [...prev, ...valid]);
     }
@@ -190,16 +175,16 @@ export function CreateTicketPage() {
       // Upload attachment jika ada file yang dipilih
       let attachmentWarning = "";
       if (ticketId && files.length > 0) {
-        const failedNames = [];
+        const failures = [];
         for (const file of files) {
           try {
             await ticketApi.uploadAttachment(ticketId, file);
-          } catch {
-            failedNames.push(file.name);
+          } catch (uploadErr) {
+            failures.push(`${file.name} (${uploadErrorMessage(uploadErr)})`);
           }
         }
-        if (failedNames.length > 0) {
-          attachmentWarning = `Ticket created, but failed to upload: ${failedNames.join(", ")}.`;
+        if (failures.length > 0) {
+          attachmentWarning = `Ticket created, but these attachments were rejected: ${failures.join("; ")}. You can attach them again from the ticket conversation.`;
         }
       }
 
@@ -687,7 +672,7 @@ export function CreateTicketPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".jpg,.jpeg,.png,.pdf"
+              accept={ATTACHMENT_ACCEPT}
               multiple
               className="hidden"
               onChange={(e) => {

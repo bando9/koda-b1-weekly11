@@ -163,7 +163,19 @@ public class TicketServiceUnitTest {
 
         @Test
         void holdShouldFailWhenPendingReasonIsBlank() {
-                HoldTicketRequest request = new HoldTicketRequest(1L, "   ");
+                Ticket ticket = new Ticket(
+                                "TKT-20261222-000002",
+                                requester,
+                                categoryTeamA,
+                                "Printer",
+                                "Desc",
+                                TicketType.INCIDENT,
+                                TicketPriority.MEDIUM);
+                ticket.assignTo(agent);
+                ticket.startWorking();
+                when(ticketRepository.findWithDetailsById(1L)).thenReturn(Optional.of(ticket));
+
+                HoldTicketRequest request = new HoldTicketRequest(ticket.getVersion(), "   ");
                 assertThrows(InvalidTicketRequestException.class,
                                 () -> ticketService.hold(
                                                 1L,

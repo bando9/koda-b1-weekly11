@@ -2,14 +2,15 @@ package com.koda.kodadesk.ticket.atachments.controllers;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +23,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import com.koda.kodadesk.auth.models.User;
 import com.koda.kodadesk.auth.security.CurrentUserProvider;
 import com.koda.kodadesk.ticket.atachments.dtos.TicketAttachmentResponse;
+import com.koda.kodadesk.ticket.atachments.models.TicketAttachment;
 import com.koda.kodadesk.ticket.atachments.services.TicketAttachmentService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,32 +32,43 @@ import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@Profile("dev")
+@Validated
 @Tag(name = "Ticket attachment", description = "Ticket upload and download API")
-@RequestMapping("api/tickets/{ticketId}/attachments")
+@RequestMapping("/api/tickets/{ticketId}")
 @RequiredArgsConstructor
 public class TicketAttachmentController {
         private final TicketAttachmentService service;
         private final CurrentUserProvider currentUserProvider;
 
-        @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @GetMapping("/attachments")
+        @Operation(summary = "List attachments visible to the current user")
+        public List<TicketAttachmentResponse> list(@PathVariable @Positive long ticketId) {
+                User currentUser = currentUserProvider.getCurrentUser();
+                return service.listByTicket(ticketId, currentUser);
+        }
+
+        @PostMapping(path = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
         @Operation(summary = "Upload attachment to a ticket")
         public ResponseEntity<TicketAttachmentResponse> upload(
                         @PathVariable @Positive long ticketId,
                         @RequestParam("file") MultipartFile file) {
 
-                User currnetUser = currentUserProvider.getCurrentUser();
-                var attachment = service.upload(ticketId, file, currnetUser);
-
-                URI location = UriComponentsBuilder
-                                .fromPath("/api/tickets/{ticketId}" + "/attachments/{fileId}/download")
-                                .buildAndExpand(ticketId, attachment.getId())
-                                .toUri();
-
-                return ResponseEntity.created(location).body(TicketAttachmentResponse.from(attachment));
+                User currentUser = currentUserProvider.getCurrentUser();
+                return created(ticketId, service.upload(ticketId, file, currentUser));
         }
 
-        @GetMapping("/{attachmentId}/download")
+        @PostMapping(path = "/comments/{commentId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        @Operation(summary = "Upload attachment to a comment (author only)")
+        public ResponseEntity<TicketAttachmentResponse> uploadToComment(
+                        @PathVariable @Positive long ticketId,
+                        @PathVariable @Positive long commentId,
+                        @RequestParam("file") MultipartFile file) {
+
+                User currentUser = currentUserProvider.getCurrentUser();
+                return created(ticketId, service.uploadToComment(ticketId, commentId, file, currentUser));
+        }
+
+        @GetMapping("/attachments/{attachmentId}/download")
         @Operation(summary = "Download attachment from ticket")
         public ResponseEntity<Resource> download(
                         @PathVariable @Positive long ticketId,
@@ -76,5 +89,14 @@ public class TicketAttachmentController {
                                 .header("X-Content-Type-Options", "nosniff")
                                 .cacheControl(CacheControl.noStore())
                                 .body(result.resource());
+        }
+
+        private ResponseEntity<TicketAttachmentResponse> created(long ticketId, TicketAttachment attachment) {
+                URI location = UriComponentsBuilder
+                                .fromPath("/api/tickets/{ticketId}/attachments/{fileId}/download")
+                                .buildAndExpand(ticketId, attachment.getId())
+                                .toUri();
+
+                return ResponseEntity.created(location).body(TicketAttachmentResponse.from(attachment));
         }
 }

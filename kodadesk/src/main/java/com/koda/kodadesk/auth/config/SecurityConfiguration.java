@@ -78,6 +78,8 @@ public class SecurityConfiguration {
                                                 .permitAll()
                                                 // report
                                                 .requestMatchers("/api/tickets/export/**").authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/reports/**")
+                                                .hasAnyRole("SUPERVISOR", "ADMIN")
                                                 // Ticket
                                                 .requestMatchers(HttpMethod.GET, "/api/tickets/me").hasRole("REQUESTER")
                                                 .requestMatchers(HttpMethod.GET, "/api/tickets/assigned")

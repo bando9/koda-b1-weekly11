@@ -32,7 +32,10 @@ import com.koda.kodadesk.ticket.atachments.dtos.TicketAttachmentResponse;
 import com.koda.kodadesk.ticket.atachments.models.AttachmentDownload;
 import com.koda.kodadesk.ticket.atachments.models.TicketAttachment;
 import com.koda.kodadesk.ticket.atachments.repositories.AttachmentRepository;
+import com.koda.kodadesk.ticket.comments.models.TicketComment;
+import com.koda.kodadesk.ticket.comments.repositories.TicketCommentRepository;
 import com.koda.kodadesk.ticket.exceptions.AccessDeniedException;
+import com.koda.kodadesk.ticket.exceptions.ResourceNotFoundException;
 import com.koda.kodadesk.ticket.models.Ticket;
 import com.koda.kodadesk.ticket.services.TicketQueryService;
 
@@ -45,6 +48,7 @@ public class TicketAttachmentService {
 
     private final TicketQueryService ticketQueryService;
     private final AttachmentRepository attachmentRepository;
+    private final TicketCommentRepository commentRepository;
     private final FileValidationService validationService;
     private final FileStorageService storageService;
     private final FileStorageProperties properties;
@@ -66,6 +70,28 @@ public class TicketAttachmentService {
     @Transactional
     public TicketAttachment upload(long ticketId, MultipartFile file, User currentUser) {
         Ticket ticket = ticketQueryService.findById(ticketId, currentUser);
+        return store(ticket, null, file, currentUser);
+    }
+
+    @Transactional
+    public TicketAttachment uploadToComment(long ticketId, long commentId, MultipartFile file, User currentUser) {
+        Ticket ticket = ticketQueryService.findById(ticketId, currentUser);
+
+        TicketComment comment = commentRepository.findById(commentId)
+                .filter(item -> item.getTicket().getId().equals(ticketId))
+                .orElseThrow(() -> new ResourceNotFoundException("Comment not found with ID: " + commentId));
+
+        // Only the author may attach files to their comment; this also keeps a
+        // requester from attaching anything to an internal note.
+        if (!comment.getAuthor().getId().equals(currentUser.getId())) {
+            throw new AccessDeniedException("You can only attach files to your own comment");
+        }
+
+        return store(ticket, comment, file, currentUser);
+    }
+
+    private TicketAttachment store(Ticket ticket, TicketComment comment, MultipartFile file, User currentUser) {
+        long ticketId = ticket.getId();
         var allowedType = validationService.validatedRequest(file);
 
         if (!processingPermits.tryAcquire()) {
@@ -92,7 +118,7 @@ public class TicketAttachmentService {
 
             TicketAttachment attachment = new TicketAttachment(
                     ticket,
-                    null,
+                    comment,
                     currentUser,
                     originalFilename,
                     storedFilename,

@@ -18,6 +18,7 @@ export function TicketCommentItem({
   label,
   author,
   message,
+  children,
   className,
   ...props
 }) {
@@ -37,6 +38,7 @@ export function TicketCommentItem({
       </p>
       {author && <p className="text-xs font-medium text-[#64748B]">{author}</p>}
       <p className="pt-0.5 text-sm leading-relaxed text-[#192B4C]">{message}</p>
+      {children}
     </div>
   );
 }

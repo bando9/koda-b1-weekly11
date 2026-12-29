@@ -33,6 +33,7 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import com.koda.kodadesk.category.exceptions.CategoryNotFoundException;
 import com.koda.kodadesk.common.filter.CorrelationIdFilter;
 import com.koda.kodadesk.storage.exceptions.AttachmentException;
+import com.koda.kodadesk.ticket.exceptions.ConflictException;
 import com.koda.kodadesk.ticket.exceptions.InvalidTicketRequestException;
 import com.koda.kodadesk.ticket.exceptions.ResourceNotFoundException;
 import com.koda.kodadesk.ticket.exceptions.TicketRuleViolationException;
@@ -117,9 +118,17 @@ public class GlobalExceptionHandler {
                 return build(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage(), request);
         }
 
-        @ExceptionHandler(AccessDeniedException.class)
+        @ExceptionHandler(ConflictException.class)
+        public ResponseEntity<ProblemDetail> handleConflict(
+                        ConflictException ex,
+                        HttpServletRequest request) {
+                return build(HttpStatus.CONFLICT, "Conflict", ex.getMessage(), request);
+        }
+
+        @ExceptionHandler({ AccessDeniedException.class,
+                        com.koda.kodadesk.ticket.exceptions.AccessDeniedException.class })
         public ResponseEntity<ProblemDetail> handleAccessDenied(
-                        AccessDeniedException ex,
+                        RuntimeException ex,
                         HttpServletRequest request) {
                 ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                                 HttpStatus.FORBIDDEN,

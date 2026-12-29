@@ -10,28 +10,31 @@ import { AppButton } from "@/components/shared/AppButton";
 import { ToggleFieldCard } from "@/components/shared/ToggleFieldCard";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_TEAMS = [
-  { id: "it-support", name: "IT Support" },
-  { id: "hr-ops", name: "HR Operations" },
-  { id: "facilities", name: "Facilities" },
-];
+function toCategoryCode(text) {
+  return String(text || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
 
 export function CategoryFormModal({
   open,
   onOpenChange,
   initialData = null,
-  teams = DEFAULT_TEAMS,
+  teams = [],
   isLoading = false,
   onSubmit,
 }) {
   const isEdit = Boolean(initialData);
 
+  const [code, setCode] = useState(initialData?.code || "");
   const [name, setName] = useState(initialData?.name || "");
   const [description, setDescription] = useState(
     initialData?.description || "",
   );
-  const [supportTeam, setSupportTeam] = useState(
-    initialData?.supportTeam || "",
+  const [supportTeamId, setSupportTeamId] = useState(
+    initialData?.supportTeamId ? String(initialData.supportTeamId) : "",
   );
   const [requiresApproval, setRequiresApproval] = useState(
     initialData?.requiresApproval ?? false,
@@ -40,38 +43,51 @@ export function CategoryFormModal({
 
   const handleOpenChange = (nextOpen) => {
     if (!nextOpen) {
+      setCode(initialData?.code || "");
       setName(initialData?.name || "");
       setDescription(initialData?.description || "");
-      setSupportTeam(initialData?.supportTeam || "");
+      setSupportTeamId(
+        initialData?.supportTeamId ? String(initialData.supportTeamId) : "",
+      );
       setRequiresApproval(initialData?.requiresApproval ?? false);
       setActive(initialData?.active ?? true);
     }
     onOpenChange(nextOpen);
   };
 
+  const resolvedCode = code.trim() || toCategoryCode(name);
+
   const isDirty = isEdit
-    ? name.trim() !== (initialData?.name || "") ||
+    ? resolvedCode !== (initialData?.code || "") ||
+      name.trim() !== (initialData?.name || "") ||
       description.trim() !== (initialData?.description || "") ||
-      supportTeam !== (initialData?.supportTeam || "") ||
+      supportTeamId !==
+        (initialData?.supportTeamId ? String(initialData.supportTeamId) : "") ||
       requiresApproval !== Boolean(initialData?.requiresApproval) ||
       active !== (initialData?.active ?? true)
     : true;
 
-  const isSubmitDisabled = !name.trim() || !supportTeam || (isEdit && !isDirty);
+  const isSubmitDisabled =
+    !name.trim() || !resolvedCode || !supportTeamId || (isEdit && !isDirty);
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
-    if (isSubmitDisabled) return;
+    if (isSubmitDisabled || isLoading) return;
+
+    const selectedTeam = teams.find(
+      (t) => String(t.id) === String(supportTeamId),
+    );
 
     onSubmit?.({
       ...(initialData?.id ? { id: initialData.id } : {}),
+      code: resolvedCode,
       name: name.trim(),
       description: description.trim(),
-      supportTeam,
+      supportTeamId: Number(supportTeamId),
+      supportTeam: selectedTeam?.name || "",
       requiresApproval,
       active,
     });
-    handleOpenChange(false);
   };
 
   const desktopTitle = isEdit
@@ -123,8 +139,30 @@ export function CategoryFormModal({
                   id="mobile-cat-name-input"
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (!isEdit) setCode(toCategoryCode(nextName));
+                  }}
                   placeholder="Enter a category name"
+                  className="h-11 w-full rounded-control border border-border bg-surface px-3.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary focus:border-primary"
+                />
+              </div>
+
+              {/* Category Code */}
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="mobile-cat-code-input"
+                  className="text-xs font-semibold text-text-primary"
+                >
+                  Category Code *
+                </label>
+                <input
+                  id="mobile-cat-code-input"
+                  type="text"
+                  value={code}
+                  onChange={(e) => setCode(toCategoryCode(e.target.value))}
+                  placeholder="e.g. SOFTWARE_ISSUE"
                   className="h-11 w-full rounded-control border border-border bg-surface px-3.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary focus:border-primary"
                 />
               </div>
@@ -140,13 +178,13 @@ export function CategoryFormModal({
                 <div className="relative">
                   <select
                     id="mobile-cat-team-select"
-                    value={supportTeam}
-                    onChange={(e) => setSupportTeam(e.target.value)}
+                    value={supportTeamId}
+                    onChange={(e) => setSupportTeamId(e.target.value)}
                     className="h-11 w-full appearance-none rounded-control border border-border bg-surface pr-9 pl-3.5 text-sm text-text-primary outline-none transition-colors focus:border-primary"
                   >
                     <option value="">Select an active team</option>
                     {teams.map((team) => (
-                      <option key={team.id} value={team.name}>
+                      <option key={team.id} value={String(team.id)}>
                         {team.name}
                       </option>
                     ))}
@@ -158,7 +196,7 @@ export function CategoryFormModal({
                 </div>
               </div>
 
-              {/* Requires Approval (On / Off selector sesuai Figma) */}
+              {/* Requires Approval */}
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="mobile-cat-approval-select"
@@ -237,8 +275,29 @@ export function CategoryFormModal({
                   id="cat-name-input"
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (!isEdit) setCode(toCategoryCode(nextName));
+                  }}
                   placeholder="Enter a category name"
+                  className="h-10 w-full rounded-control border border-border bg-surface px-3.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary focus:border-primary"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="cat-code-input"
+                  className="text-xs font-semibold text-text-primary"
+                >
+                  Category Code *
+                </label>
+                <input
+                  id="cat-code-input"
+                  type="text"
+                  value={code}
+                  onChange={(e) => setCode(toCategoryCode(e.target.value))}
+                  placeholder="e.g. SOFTWARE_ISSUE"
                   className="h-10 w-full rounded-control border border-border bg-surface px-3.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary focus:border-primary"
                 />
               </div>
@@ -270,13 +329,13 @@ export function CategoryFormModal({
                 <div className="relative">
                   <select
                     id="cat-team-select"
-                    value={supportTeam}
-                    onChange={(e) => setSupportTeam(e.target.value)}
+                    value={supportTeamId}
+                    onChange={(e) => setSupportTeamId(e.target.value)}
                     className="h-10 w-full appearance-none rounded-control border border-border bg-surface pr-9 pl-3.5 text-sm text-text-primary outline-none transition-colors focus:border-primary"
                   >
                     <option value="">Select an active team</option>
                     {teams.map((team) => (
-                      <option key={team.id} value={team.name}>
+                      <option key={team.id} value={String(team.id)}>
                         {team.name}
                       </option>
                     ))}

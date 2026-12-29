@@ -1,57 +1,143 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { apiFetch } from "@/services/api";
+import { useAuth } from "@/contexts/AuthContext";
+import { formatDateTimeWIB } from "@/lib/dateFormat";
 
 const NotificationContext = createContext(null);
 
-// Mock data sementara sesuai tampilan re-notif-unread1.png & re-notif-all.png
-// Nanti tinggal diganti fetch GET /api/notifications dari backend
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 1,
-    title: "Ticket resolved",
-    message: "KD-0502 has been resolved.",
-    ticketId: "KD-0502",
-    time: "10:00 WIB",
-    isRead: false,
-  },
-  {
-    id: 2,
-    title: "Approval rejected",
-    message: "Your laptop request KD-0503 has been rejected.",
-    ticketId: "KD-0503",
-    time: "09:20 WIB",
-    isRead: false,
-  },
-  {
-    id: 3,
-    title: "Approval approved",
-    message: "Your VPN access request KD-0502 has been approved.",
-    ticketId: "KD-0502",
-    time: "09:10 WIB",
-    isRead: true,
-  },
-];
+function extractList(res) {
+  if (Array.isArray(res)) return res;
+  return res?.content || res?.items || res?.data || [];
+}
+
+function normalizeNotification(n) {
+  return {
+    id: n.id,
+    title: n.title || n.type || "Notification",
+    message: n.message || n.body || "",
+    ticketId: n.ticketNumber || n.ticketCode || n.ticketId || n.entityId || "",
+    time: n.createdAt ? formatDateTimeWIB(n.createdAt) : n.time || "",
+    isRead: Boolean(n.isRead ?? n.read ?? Boolean(n.readAt)),
+  };
+}
 
 export function NotificationProvider({ children }) {
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const { user } = useAuth();
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const unreadCount = useMemo(
-    () => notifications.filter((item) => !item.isRead).length,
-    [notifications],
-  );
+  const fetchNotifications = useCallback(async () => {
+    if (!user) return;
+    setIsLoading(true);
+    try {
+      const [listRes, countRes] = await Promise.all([
+        apiFetch("/api/notifications?unreadOnly=false&page=0&size=20"),
+        apiFetch("/api/notifications/unread-count").catch(() => null),
+      ]);
 
-  const markAsRead = (id) => {
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isRead: true } : item)),
-    );
-  };
+      const normalized = extractList(listRes).map(normalizeNotification);
+      setNotifications(normalized);
 
-  const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
-  };
+      const serverCount =
+        typeof countRes === "number"
+          ? countRes
+          : (countRes?.unreadCount ?? countRes?.count);
+      setUnreadCount(
+        typeof serverCount === "number"
+          ? serverCount
+          : normalized.filter((item) => !item.isRead).length,
+      );
+      setError("");
+    } catch (err) {
+      setError(err?.message || "Failed to load notifications.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const [listRes, countRes] = await Promise.all([
+          apiFetch("/api/notifications?unreadOnly=false&page=0&size=20"),
+          apiFetch("/api/notifications/unread-count").catch(() => null),
+        ]);
+        if (cancelled) return;
+
+        const normalized = extractList(listRes).map(normalizeNotification);
+        setNotifications(normalized);
+
+        const serverCount =
+          typeof countRes === "number"
+            ? countRes
+            : (countRes?.unreadCount ?? countRes?.count);
+        setUnreadCount(
+          typeof serverCount === "number"
+            ? serverCount
+            : normalized.filter((item) => !item.isRead).length,
+        );
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load notifications.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const markAsRead = useCallback(async (id) => {
+    try {
+      await apiFetch(`/api/notifications/${id}/read`, {
+        method: "PATCH",
+      });
+      setNotifications((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, isRead: true } : item)),
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (err) {
+      setError(err?.message || "Failed to mark notification as read.");
+    }
+  }, []);
+
+  const markAllAsRead = useCallback(async () => {
+    try {
+      await apiFetch("/api/notifications/read-all", {
+        method: "PATCH",
+      });
+      setNotifications((prev) =>
+        prev.map((item) => ({ ...item, isRead: true })),
+      );
+      setUnreadCount(0);
+    } catch (err) {
+      setError(err?.message || "Failed to mark all notifications as read.");
+    }
+  }, []);
 
   const value = {
-    notifications,
-    unreadCount,
+    notifications: user ? notifications : [],
+    unreadCount: user ? unreadCount : 0,
+    isLoading: user ? isLoading : false,
+    error: user ? error : "",
+    refresh: fetchNotifications,
     markAsRead,
     markAllAsRead,
   };

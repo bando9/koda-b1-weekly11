@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, Check, Info } from "lucide-react";
 import { AppButton } from "@/components/shared/AppButton";
 import { ConfirmActionModal } from "@/components/shared/ConfirmActionModal";
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { apiFetch } from "@/services/api";
 import { EmployeeRecordCard } from "./components/EmloyeeRecordCard";
 import { AssignedRolesCard } from "./components/AssignedRolesCard";
 
@@ -13,49 +15,32 @@ const ROLE_LABELS = {
   ADMIN: "Admin",
 };
 
-// Mock data sementara sesuai screenshot
-const MOCK_USERS_MAP = {
-  rani: {
-    id: "rani",
-    fullName: "Rani",
-    username: "rani",
-    employeeNo: "EMP-101",
-    email: "rani@kodadesk.example",
-    supportTeam: "—",
-    roles: ["REQUESTER"],
-    status: "ACTIVE",
-  },
-  dimas: {
-    id: "dimas",
-    fullName: "Dimas",
-    username: "dimas",
-    employeeNo: "EMP-102",
-    email: "dimas@kodadesk.example",
-    supportTeam: "IT Support",
-    roles: ["SUPERVISOR"],
-    status: "ACTIVE",
-  },
-  bayu: {
-    id: "bayu",
-    fullName: "Bayu",
-    username: "bayu",
-    employeeNo: "EMP-103",
-    email: "bayu@kodadesk.example",
-    supportTeam: "IT Support",
-    roles: ["AGENT"],
-    status: "ACTIVE",
-  },
-  maya: {
-    id: "maya",
-    fullName: "Maya",
-    username: "maya",
-    employeeNo: "EMP-104",
-    email: "maya@kodadesk.example",
-    supportTeam: "—",
-    roles: ["ADMIN"],
-    status: "ACTIVE",
-  },
-};
+function normalizeUser(u) {
+  const isActive =
+    typeof u.isActive === "boolean"
+      ? u.isActive
+      : typeof u.active === "boolean"
+        ? u.active
+        : String(u.status || "ACTIVE").toUpperCase() === "ACTIVE";
+
+  const roles = Array.isArray(u.roles)
+    ? u.roles.map((r) => (typeof r === "string" ? r : r?.code || r?.name || ""))
+    : [];
+
+  return {
+    id: u.id,
+    fullName: u.fullName || u.name || u.username || "—",
+    username: u.username || "—",
+    employeeNo: u.employeeNumber || u.employeeNo || "—",
+    email: u.email || "—",
+    supportTeam:
+      u.supportTeam?.name ||
+      u.supportTeamName ||
+      (typeof u.supportTeam === "string" ? u.supportTeam : "—"),
+    roles: roles.filter(Boolean),
+    status: isActive ? "ACTIVE" : "INACTIVE",
+  };
+}
 
 function formatRolesSentence(roles) {
   const names = roles.map((r) => ROLE_LABELS[r] || r);
@@ -67,12 +52,65 @@ function formatRolesSentence(roles) {
 
 export function UserDetailPage() {
   const { id } = useParams();
-  const initialUser = MOCK_USERS_MAP[id] || MOCK_USERS_MAP["bayu"];
 
-  const [user, setUser] = useState(initialUser);
-  const [draftRoles, setDraftRoles] = useState(initialUser.roles);
+  const [user, setUser] = useState(null);
+  const [draftRoles, setDraftRoles] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
   const [successBanner, setSuccessBanner] = useState(null);
   const [activeModal, setActiveModal] = useState(null); // "save-roles" | "deactivate" | "activate" | null
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadUser = async () => {
+      try {
+        const res = await apiFetch(`/api/users/${id}`);
+        if (cancelled) return;
+        const normalized = normalizeUser(res);
+        setUser(normalized);
+        setDraftRoles(normalized.roles);
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load user detail.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    loadUser();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading user details...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Link
+          to="/admin/users"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Back to User Management</span>
+        </Link>
+        <StatusBanner variant="error" className="flex w-full">
+          {error || "User not found."}
+        </StatusBanner>
+      </div>
+    );
+  }
 
   const isActive = user.status === "ACTIVE";
 
@@ -92,25 +130,72 @@ export function UserDetailPage() {
     setDraftRoles(user.roles);
   };
 
-  const handleConfirmSaveRoles = () => {
-    setUser((prev) => ({ ...prev, roles: draftRoles }));
-    setSuccessBanner({
-      title: "Roles updated",
-      message: `${user.fullName} now has ${formatRolesSentence(draftRoles)} roles.`,
-    });
-    setActiveModal(null);
+  const handleConfirmSaveRoles = async () => {
+    setIsSubmitting(true);
+    setError("");
+    try {
+      const updated = await apiFetch(`/api/users/${id}/roles`, {
+        method: "PUT",
+        body: JSON.stringify({ roles: draftRoles }),
+      });
+      const normalized = updated?.id
+        ? normalizeUser(updated)
+        : { ...user, roles: draftRoles };
+      setUser(normalized);
+      setDraftRoles(normalized.roles);
+      setSuccessBanner({
+        title: "Roles updated",
+        message: `${normalized.fullName} now has ${formatRolesSentence(normalized.roles)} roles.`,
+      });
+      setActiveModal(null);
+    } catch (err) {
+      setError(err?.message || "Failed to update user roles.");
+      setActiveModal(null);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleConfirmDeactivate = () => {
-    setUser((prev) => ({ ...prev, status: "INACTIVE" }));
-    setSuccessBanner(null);
-    setActiveModal(null);
+  const handleConfirmDeactivate = async () => {
+    setIsSubmitting(true);
+    setError("");
+    try {
+      const updated = await apiFetch(`/api/users/${id}/deactivate`, {
+        method: "PATCH",
+      });
+      const normalized = updated?.id
+        ? normalizeUser(updated)
+        : { ...user, status: "INACTIVE" };
+      setUser(normalized);
+      setSuccessBanner(null);
+      setActiveModal(null);
+    } catch (err) {
+      setError(err?.message || "Failed to deactivate user.");
+      setActiveModal(null);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleConfirmActivate = () => {
-    setUser((prev) => ({ ...prev, status: "ACTIVE" }));
-    setSuccessBanner(null);
-    setActiveModal(null);
+  const handleConfirmActivate = async () => {
+    setIsSubmitting(true);
+    setError("");
+    try {
+      const updated = await apiFetch(`/api/users/${id}/activate`, {
+        method: "PATCH",
+      });
+      const normalized = updated?.id
+        ? normalizeUser(updated)
+        : { ...user, status: "ACTIVE" };
+      setUser(normalized);
+      setSuccessBanner(null);
+      setActiveModal(null);
+    } catch (err) {
+      setError(err?.message || "Failed to activate user.");
+      setActiveModal(null);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -126,6 +211,12 @@ export function UserDetailPage() {
         </Link>
       </div>
 
+      {error && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error}
+        </StatusBanner>
+      )}
+
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-0.5">
@@ -139,6 +230,7 @@ export function UserDetailPage() {
 
         <AppButton
           variant="secondary"
+          disabled={isSubmitting}
           onClick={() => setActiveModal(isActive ? "deactivate" : "activate")}
           className="w-full sm:w-auto"
         >
@@ -184,7 +276,7 @@ export function UserDetailPage() {
         title="Confirm role changes"
         description="Verify the permissions being granted before saving."
         cancelLabel="Cancel"
-        confirmLabel="Confirm and Save"
+        confirmLabel={isSubmitting ? "Saving..." : "Confirm and Save"}
         confirmVariant="primary"
         onConfirm={handleConfirmSaveRoles}
       >
@@ -225,7 +317,7 @@ export function UserDetailPage() {
         title="Deactivate user account?"
         description={`Deactivate ${user.fullName}’s account without deleting historical records.`}
         cancelLabel="Cancel"
-        confirmLabel="Deactivate"
+        confirmLabel={isSubmitting ? "Deactivating..." : "Deactivate"}
         confirmVariant="danger"
         onConfirm={handleConfirmDeactivate}
       >
@@ -247,7 +339,7 @@ export function UserDetailPage() {
         title="Activate user account?"
         description={`Restore ${user.fullName}’s ability to sign in under assigned permissions.`}
         cancelLabel="Cancel"
-        confirmLabel="Activate"
+        confirmLabel={isSubmitting ? "Activating..." : "Activate"}
         confirmVariant="primary"
         onConfirm={handleConfirmActivate}
       />

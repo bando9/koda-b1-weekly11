@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   Check,
@@ -18,6 +18,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AppButton } from "@/components/shared/AppButton";
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { apiFetch } from "@/services/api";
 import { SupportTeamFormModal } from "./components/SupportTeamFormModal";
 import { cn } from "@/lib/utils";
 
@@ -27,24 +29,112 @@ const STATUS_OPTIONS = [
   { label: "Inactive", value: "INACTIVE" },
 ];
 
-// Mock data sementara sesuai screenshot adm-support-teams.png
-// Nanti tinggal diganti fetch GET /api/admin/support-teams
-const INITIAL_TEAMS = [
-  {
-    id: "it-support",
-    name: "IT Support",
-    description: "Helpdesk for employee IT, hardware and access requests.",
-    memberCount: 2,
-    active: true,
-  },
-];
+function extractList(res) {
+  if (Array.isArray(res)) return res;
+  return res?.content || res?.items || res?.data || [];
+}
+
+function normalizeTeam(t) {
+  const active =
+    typeof t.isActive === "boolean"
+      ? t.isActive
+      : typeof t.active === "boolean"
+        ? t.active
+        : String(t.status || "ACTIVE").toUpperCase() === "ACTIVE";
+
+  return {
+    id: t.id,
+    code: t.code || "",
+    name: t.name || "—",
+    description: t.description || "—",
+    memberCount:
+      typeof t.memberCount === "number"
+        ? t.memberCount
+        : Array.isArray(t.members)
+          ? t.members.length
+          : 0,
+    active,
+  };
+}
 
 export function SupportTeamsPage() {
-  const [teams, setTeams] = useState(INITIAL_TEAMS);
+  const [teams, setTeams] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [createOpen, setCreateOpen] = useState(false);
   const [successBanner, setSuccessBanner] = useState(null);
+
+  const fetchTeams = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/support-teams");
+      const list = extractList(res);
+
+      const withCounts = await Promise.all(
+        list.map(async (t) => {
+          const team = normalizeTeam(t);
+          if (team.memberCount === 0) {
+            const membersRes = await apiFetch(
+              `/api/support-team-members?supportTeamId=${team.id}`,
+            ).catch(() => []);
+            team.memberCount = extractList(membersRes).length;
+          }
+          return team;
+        }),
+      );
+
+      setTeams(withCounts);
+      setError("");
+    } catch (err) {
+      setError(err?.message || "Failed to load support teams.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const res = await apiFetch("/api/support-teams");
+        if (cancelled) return;
+        const list = extractList(res);
+
+        const withCounts = await Promise.all(
+          list.map(async (t) => {
+            const team = normalizeTeam(t);
+            if (team.memberCount === 0) {
+              const membersRes = await apiFetch(
+                `/api/support-team-members?supportTeamId=${team.id}`,
+              ).catch(() => []);
+              team.memberCount = extractList(membersRes).length;
+            }
+            return team;
+          }),
+        );
+
+        if (!cancelled) {
+          setTeams(withCounts);
+          setError("");
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load support teams.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const filteredTeams = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -54,8 +144,9 @@ export function SupportTeamsPage() {
       if (statusFilter === "INACTIVE" && team.active) return false;
       if (
         q &&
-        !team.name.toLowerCase().includes(q) &&
-        !team.description.toLowerCase().includes(q)
+        !String(team.name).toLowerCase().includes(q) &&
+        !String(team.description).toLowerCase().includes(q) &&
+        !String(team.code).toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -68,24 +159,55 @@ export function SupportTeamsPage() {
     setStatusFilter("ALL");
   };
 
-  const handleCreateTeam = (payload) => {
-    const newTeam = {
-      id: `${payload.name.toLowerCase().replace(/\s+/g, "-")}-${Date.now()}`,
-      name: payload.name,
-      description: payload.description || "—",
-      memberCount: 0,
-      active: payload.active,
-    };
-    setTeams((prev) => [...prev, newTeam]);
-    setSuccessBanner({
-      title: "Support team created",
-      message: `${payload.name} has been added and is ready for routing configuration.`,
-    });
-    setCreateOpen(false);
+  const generateTeamCode = (name) =>
+    String(name || "")
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+
+  const handleCreateTeam = async (payload) => {
+    setActionError("");
+    setSuccessBanner(null);
+
+    try {
+      await apiFetch("/api/support-teams", {
+        method: "POST",
+        body: JSON.stringify({
+          code: payload.code?.trim() || generateTeamCode(payload.name),
+          name: payload.name,
+          description: payload.description || "",
+          active: payload.active ?? true,
+        }),
+      });
+
+      await fetchTeams();
+      setSuccessBanner({
+        title: "Support team created",
+        message: `${payload.name} has been added and is ready for routing configuration.`,
+      });
+      setCreateOpen(false);
+    } catch (err) {
+      setActionError(err?.message || "Failed to create support team.");
+    }
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading support teams...
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
+      {(error || actionError) && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error || actionError}
+        </StatusBanner>
+      )}
+
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { apiFetch } from "@/services/api";
 import { cn } from "@/lib/utils";
 
 const ROLE_OPTIONS = [
@@ -33,56 +35,71 @@ const ROLE_LABEL_MAP = {
   ADMIN: "Admin",
 };
 
-// Mock data sementara sesuai screenshot adm-user-management.png
-// Nanti tinggal diganti fetch GET /api/admin/users
-const MOCK_USERS = [
-  {
-    id: "rani",
-    fullName: "Rani",
-    username: "rani",
-    employeeNo: "EMP-101",
-    email: "rani@kodadesk.example",
-    roles: ["REQUESTER"],
-    status: "ACTIVE",
-  },
-  {
-    id: "dimas",
-    fullName: "Dimas",
-    username: "dimas",
-    employeeNo: "EMP-102",
-    email: "dimas@kodadesk.example",
-    roles: ["SUPERVISOR"],
-    status: "ACTIVE",
-  },
-  {
-    id: "bayu",
-    fullName: "Bayu",
-    username: "bayu",
-    employeeNo: "EMP-103",
-    email: "bayu@kodadesk.example",
-    roles: ["AGENT"],
-    status: "ACTIVE",
-  },
-  {
-    id: "maya",
-    fullName: "Maya",
-    username: "maya",
-    employeeNo: "EMP-104",
-    email: "maya@kodadesk.example",
-    roles: ["ADMIN"],
-    status: "ACTIVE",
-  },
-];
+function normalizeUser(u) {
+  const isActive =
+    typeof u.isActive === "boolean"
+      ? u.isActive
+      : typeof u.active === "boolean"
+        ? u.active
+        : String(u.status || "ACTIVE").toUpperCase() === "ACTIVE";
+
+  const roles = Array.isArray(u.roles)
+    ? u.roles.map((r) => (typeof r === "string" ? r : r?.code || r?.name || ""))
+    : [];
+
+  return {
+    id: u.id,
+    fullName: u.fullName || u.name || u.username || "—",
+    username: u.username || "—",
+    employeeNo: u.employeeNumber || u.employeeNo || "—",
+    email: u.email || "—",
+    roles: roles.filter(Boolean),
+    status: isActive ? "ACTIVE" : "INACTIVE",
+  };
+}
 
 export function UserManagementPage() {
+  const [users, setUsers] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadUsers = async () => {
+      try {
+        const res = await apiFetch("/api/users?page=0&size=100");
+        if (cancelled) return;
+
+        const list = Array.isArray(res)
+          ? res
+          : res?.content || res?.items || res?.data || [];
+
+        setUsers(list.map(normalizeUser));
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load users.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    loadUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
-    return MOCK_USERS.filter((user) => {
+    return users.filter((user) => {
       if (roleFilter !== "ALL" && !user.roles.includes(roleFilter)) {
         return false;
       }
@@ -91,15 +108,16 @@ export function UserManagementPage() {
       }
       if (
         q &&
-        !user.fullName.toLowerCase().includes(q) &&
-        !user.username.toLowerCase().includes(q) &&
-        !user.email.toLowerCase().includes(q)
+        !String(user.fullName).toLowerCase().includes(q) &&
+        !String(user.username).toLowerCase().includes(q) &&
+        !String(user.email).toLowerCase().includes(q) &&
+        !String(user.employeeNo).toLowerCase().includes(q)
       ) {
         return false;
       }
       return true;
     });
-  }, [searchQuery, roleFilter, statusFilter]);
+  }, [users, searchQuery, roleFilter, statusFilter]);
 
   const handleReset = () => {
     setSearchQuery("");
@@ -107,8 +125,22 @@ export function UserManagementPage() {
     setStatusFilter("ALL");
   };
 
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading users...
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6">
+      {error && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error}
+        </StatusBanner>
+      )}
+
       {/* Header */}
       <div className="flex flex-col gap-1">
         <h1 className="text-page-heading text-text-primary">User Management</h1>
@@ -242,7 +274,7 @@ export function UserManagementPage() {
             <TableBody>
               {filteredUsers.map((user) => {
                 const isActive = user.status === "ACTIVE";
-                const initial = user.fullName.charAt(0).toUpperCase();
+                const initial = (user.fullName || "U").charAt(0).toUpperCase();
 
                 return (
                   <TableRow
@@ -328,7 +360,8 @@ export function UserManagementPage() {
         {/* Footer / Pagination */}
         <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
           <span>
-            Showing 1–{filteredUsers.length} of {filteredUsers.length} users
+            Showing {filteredUsers.length === 0 ? 0 : 1}–{filteredUsers.length}{" "}
+            of {filteredUsers.length} users
           </span>
           <div className="flex items-center gap-3">
             <span>Rows: 10</span>

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, History, Layers, Network, Users } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,37 +12,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AppButton } from "@/components/shared/AppButton";
-
-const STATS = [
-  {
-    label: "Total Users",
-    mobileLabel: "Total Users",
-    value: "04",
-    icon: Users,
-    mobileClassName: "",
-  },
-  {
-    label: "Active Support Teams",
-    mobileLabel: "Active Teams",
-    value: "01",
-    icon: Network,
-    mobileClassName: "",
-  },
-  {
-    label: "Active Categories",
-    mobileLabel: "Active Categories",
-    value: "03",
-    icon: Layers,
-    mobileClassName: "col-span-2 md:col-span-1",
-  },
-  {
-    label: "Recent Audit Events",
-    mobileLabel: "Recent Audit Events",
-    value: "05",
-    icon: History,
-    mobileClassName: "hidden md:flex",
-  },
-];
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { apiFetch } from "@/services/api";
+import { formatDateTimeWIB } from "@/lib/dateFormat";
 
 const SHORTCUTS = [
   {
@@ -64,49 +37,149 @@ const SHORTCUTS = [
   },
 ];
 
-// Mock data sementara sesuai screenshot adm-dashboard.png
-// Nanti tinggal diganti fetch GET /api/admin/audit-logs?limit=4
-const RECENT_AUDIT_EVENTS = [
-  {
-    id: "AL-0045",
-    actor: "Maya",
-    action: "Report Export Requested",
-    entityType: "REPORT",
-    entityId: "TICKET",
-    createdAt: "22 Dec 2026, 10:15 WIB",
-  },
-  {
-    id: "AL-0044",
-    actor: "Bayu",
-    action: "Ticket Status Changed",
-    entityType: "TICKET",
-    entityId: "502",
-    createdAt: "22 Dec 2026, 10:00 WIB",
-  },
-  {
-    id: "AL-0043",
-    actor: "Dimas",
-    action: "Approval Rejected",
-    entityType: "TICKET_APPROVAL",
-    entityId: "2",
-    createdAt: "22 Dec 2026, 09:20 WIB",
-  },
-  {
-    id: "AL-0042",
-    actor: "Dimas",
-    action: "Ticket Assigned",
-    entityType: "TICKET",
-    entityId: "502",
-    createdAt: "22 Dec 2026, 09:15 WIB",
-  },
-];
+function extractList(res) {
+  if (Array.isArray(res)) return res;
+  return res?.content || res?.items || res?.data || [];
+}
+
+function extractTotal(res, fallbackList) {
+  if (typeof res?.totalElements === "number") return res.totalElements;
+  if (typeof res?.total === "number") return res.total;
+  return fallbackList.length;
+}
+
+function normalizeAuditLogs(res) {
+  const list = extractList(res);
+  return list.slice(0, 5).map((log) => ({
+    id:
+      log.recordId || (log.id ? `AL-${String(log.id).padStart(4, "0")}` : "—"),
+    actor:
+      log.actor?.fullName ||
+      log.actorName ||
+      log.actorUsername ||
+      log.actor ||
+      "System",
+    action: log.action || log.eventType || "—",
+    entityType: log.entityType || "—",
+    entityId: log.entityId ?? "—",
+    createdAt: formatDateTimeWIB(log.createdAt || log.timestamp),
+  }));
+}
 
 export function AdminDashboardPage() {
   const { user } = useAuth();
-  const displayName = user?.fullName || user?.name || user?.username || "Maya";
+  const displayName = user?.fullName || user?.name || user?.username || "Admin";
+
+  const [statsData, setStatsData] = useState({
+    totalUsers: 0,
+    activeTeams: 0,
+    activeCategories: 0,
+    recentAuditEvents: 0,
+  });
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const [usersRes, teamsRes, categoriesRes, auditRes] = await Promise.all(
+          [
+            apiFetch("/api/users?page=1&size=1").catch(() => null),
+            apiFetch("/api/support-teams").catch(() => null),
+            apiFetch("/api/categories").catch(() => null),
+            apiFetch("/api/audit-logs?page=0&size=10").catch(() => null),
+          ],
+        );
+
+        if (cancelled) return;
+
+        const usersList = extractList(usersRes);
+        const teamsList = extractList(teamsRes);
+        const categoriesList = extractList(categoriesRes);
+        const logsList = extractList(auditRes);
+
+        const activeTeamsCount = teamsList.filter(
+          (t) => t.active !== false && t.isActive !== false,
+        ).length;
+        const activeCategoriesCount = categoriesList.filter(
+          (c) => c.active !== false && c.isActive !== false,
+        ).length;
+
+        setStatsData({
+          totalUsers: extractTotal(usersRes, usersList),
+          activeTeams: activeTeamsCount,
+          activeCategories: activeCategoriesCount,
+          recentAuditEvents: extractTotal(auditRes, logsList),
+        });
+        setAuditLogs(normalizeAuditLogs(auditRes));
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load system overview.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const formatStat = (value) => String(value).padStart(2, "0");
+
+  const stats = [
+    {
+      label: "Total Users",
+      mobileLabel: "Total Users",
+      value: formatStat(statsData.totalUsers),
+      icon: Users,
+      mobileClassName: "",
+    },
+    {
+      label: "Active Support Teams",
+      mobileLabel: "Active Teams",
+      value: formatStat(statsData.activeTeams),
+      icon: Network,
+      mobileClassName: "",
+    },
+    {
+      label: "Active Categories",
+      mobileLabel: "Active Categories",
+      value: formatStat(statsData.activeCategories),
+      icon: Layers,
+      mobileClassName: "col-span-2 md:col-span-1",
+    },
+    {
+      label: "Recent Audit Events",
+      mobileLabel: "Recent Audit Events",
+      value: formatStat(statsData.recentAuditEvents),
+      icon: History,
+      mobileClassName: "hidden md:flex",
+    },
+  ];
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading system overview...
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
+      {error && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error}
+        </StatusBanner>
+      )}
+
       {/* Header Mobile */}
       <div className="flex flex-col gap-1 md:hidden">
         <h1 className="text-page-heading text-text-primary">Dashboard</h1>
@@ -131,7 +204,7 @@ export function AdminDashboardPage() {
 
       {/* KPI Stat Cards */}
       <div className="grid grid-cols-2 gap-3.5 md:gap-4 lg:grid-cols-4">
-        {STATS.map((item) => {
+        {stats.map((item) => {
           const Icon = item.icon;
           return (
             <Card
@@ -239,58 +312,64 @@ export function AdminDashboardPage() {
 
         <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
           <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b border-border bg-background/60 hover:bg-background/60">
-                  <TableHead className="px-6 text-xs font-semibold text-text-secondary uppercase">
-                    Record ID
-                  </TableHead>
-                  <TableHead className="text-xs font-semibold text-text-secondary uppercase">
-                    Actor
-                  </TableHead>
-                  <TableHead className="text-xs font-semibold text-text-secondary uppercase">
-                    Action
-                  </TableHead>
-                  <TableHead className="text-xs font-semibold text-text-secondary uppercase">
-                    Entity Type
-                  </TableHead>
-                  <TableHead className="text-xs font-semibold text-text-secondary uppercase">
-                    Entity ID
-                  </TableHead>
-                  <TableHead className="px-6 text-xs font-semibold text-text-secondary uppercase">
-                    Created At ↓
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-
-              <TableBody>
-                {RECENT_AUDIT_EVENTS.map((log) => (
-                  <TableRow
-                    key={log.id}
-                    className="border-b border-border transition-colors hover:bg-background/40"
-                  >
-                    <TableCell className="px-6 py-4 font-semibold text-text-primary">
-                      {log.id}
-                    </TableCell>
-                    <TableCell className="py-4 text-text-secondary">
-                      {log.actor}
-                    </TableCell>
-                    <TableCell className="py-4 text-text-primary">
-                      {log.action}
-                    </TableCell>
-                    <TableCell className="py-4 text-text-secondary">
-                      {log.entityType}
-                    </TableCell>
-                    <TableCell className="py-4 text-text-secondary">
-                      {log.entityId}
-                    </TableCell>
-                    <TableCell className="px-6 py-4 text-text-secondary">
-                      {log.createdAt}
-                    </TableCell>
+            {auditLogs.length === 0 ? (
+              <div className="px-6 py-12 text-center text-sm text-text-secondary">
+                No recent audit events found.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-b border-border bg-background/60 hover:bg-background/60">
+                    <TableHead className="px-6 text-xs font-semibold text-text-secondary uppercase">
+                      Record ID
+                    </TableHead>
+                    <TableHead className="text-xs font-semibold text-text-secondary uppercase">
+                      Actor
+                    </TableHead>
+                    <TableHead className="text-xs font-semibold text-text-secondary uppercase">
+                      Action
+                    </TableHead>
+                    <TableHead className="text-xs font-semibold text-text-secondary uppercase">
+                      Entity Type
+                    </TableHead>
+                    <TableHead className="text-xs font-semibold text-text-secondary uppercase">
+                      Entity ID
+                    </TableHead>
+                    <TableHead className="px-6 text-xs font-semibold text-text-secondary uppercase">
+                      Created At ↓
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+
+                <TableBody>
+                  {auditLogs.map((log) => (
+                    <TableRow
+                      key={log.id}
+                      className="border-b border-border transition-colors hover:bg-background/40"
+                    >
+                      <TableCell className="px-6 py-4 font-semibold text-text-primary">
+                        {log.id}
+                      </TableCell>
+                      <TableCell className="py-4 text-text-secondary">
+                        {log.actor}
+                      </TableCell>
+                      <TableCell className="py-4 text-text-primary">
+                        {log.action}
+                      </TableCell>
+                      <TableCell className="py-4 text-text-secondary">
+                        {log.entityType}
+                      </TableCell>
+                      <TableCell className="py-4 text-text-secondary">
+                        {log.entityId}
+                      </TableCell>
+                      <TableCell className="px-6 py-4 text-text-secondary">
+                        {log.createdAt}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
           </div>
         </Card>
       </div>

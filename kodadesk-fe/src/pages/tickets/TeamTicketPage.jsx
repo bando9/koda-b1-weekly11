@@ -44,6 +44,7 @@ function normalizeTicket(t) {
     title: t.title,
     category: t.category?.name || t.category || "—",
     supportTeam: t.supportTeam?.name || t.supportTeam || "—",
+    supportTeamId: t.supportTeam?.id ?? t.supportTeamId ?? null,
     priority: t.priority,
     status: t.status,
     approvalStatus: t.approvalStatus || "NOT_REQUIRED",
@@ -424,7 +425,7 @@ export function TeamTicketsPage() {
         ticketId={assignTarget?.ticketNumber || ""}
         ticketTitle={assignTarget?.title || ""}
         supportTeam={assignTarget?.supportTeam || "IT Support"}
-        supportTeamId={assignTarget.supportTeamId}
+        supportTeamId={assignTarget?.supportTeamId ?? null}
         currentAssignee={assignTarget?.assignee || "Unassigned"}
         onConfirm={handleConfirmAssign}
       />

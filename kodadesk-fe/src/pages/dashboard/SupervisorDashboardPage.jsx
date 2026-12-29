@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   ArrowDown,
@@ -23,85 +23,186 @@ import {
 import { AppButton } from "@/components/shared/AppButton";
 import { StatCard } from "@/components/shared/StatCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { AssignAgentModal } from "@/components/shared/AssignAgentModal";
+import { ticketApi } from "@/services/ticketApi";
+import { approvalApi } from "@/services/approvalApi";
+import { formatDateTimeWIB } from "@/lib/dateFormat";
 
-// Mock data sementara sesuai screenshot spv-dashboard.png
-// Nanti tinggal diganti hasil fetch GET /api/dashboard/supervisor
-const MOCK_PENDING_APPROVALS = [
-  {
-    id: "KD-0504",
-    title: "Permintaan akses ERP",
-    requester: "Rani",
-    category: "Access Request",
-    requestedAt: "22 Dec 2026, 09:30 WIB",
-    approvalStatus: "AWAITING_APPROVAL",
-  },
-];
+function normalizeApprovalStatus(status) {
+  if (!status) return "NOT_REQUIRED";
+  const upper = String(status).toUpperCase();
+  if (upper === "PENDING") return "AWAITING_APPROVAL";
+  return upper;
+}
 
-const INITIAL_TEAM_QUEUE = [
-  {
-    id: "KD-0504",
-    title: "Permintaan akses ERP",
-    category: "Access Request",
-    priority: "MEDIUM",
-    status: "OPEN",
-    approvalStatus: "AWAITING_APPROVAL",
-    assignee: "Unassigned",
-    createdAt: "22 Dec, 09:30",
-  },
-  {
-    id: "KD-0502",
-    title: "Permintaan akses VPN",
-    category: "Access Request",
-    priority: "MEDIUM",
-    status: "RESOLVED",
-    approvalStatus: "APPROVED",
-    assignee: "Bayu",
-    createdAt: "22 Dec, 09:00",
-  },
-  {
-    id: "KD-0501",
-    title: "Laptop tidak menyala",
-    category: "Hardware Repair",
-    priority: "HIGH",
-    status: "OPEN",
-    approvalStatus: "NOT_REQUIRED",
-    assignee: "Unassigned",
-    createdAt: "22 Dec, 08:45",
-  },
-];
+function mapDashboardData(ticketList, approvals) {
+  const mappedTickets = ticketList.map((t, index) => {
+    const approval = approvals[index];
+    const approvalStatus = normalizeApprovalStatus(
+      approval?.status || t.approvalStatus,
+    );
+
+    return {
+      id: t.id,
+      ticketNumber: t.ticketNumber || String(t.id),
+      version: t.version,
+      title: t.title,
+      requester:
+        t.requester?.fullName || t.requester?.name || t.requester || "—",
+      category: t.category?.name || t.category || "—",
+      supportTeamId: t.supportTeam?.id ?? t.supportTeamId ?? null,
+      supportTeam: t.supportTeam?.name || t.supportTeam || "—",
+      priority: t.priority,
+      status: t.status,
+      approvalStatus,
+      assignee:
+        t.assignee?.fullName || t.assignee?.name || t.assignee || "Unassigned",
+      createdAt: formatDateTimeWIB(t.createdAt),
+      requestedAt: formatDateTimeWIB(approval?.createdAt || t.createdAt),
+    };
+  });
+
+  const pendingApprovals = mappedTickets.filter(
+    (t) => t.approvalStatus === "AWAITING_APPROVAL",
+  );
+
+  return { mappedTickets, pendingApprovals };
+}
 
 export function SupervisorDashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [teamTickets, setTeamTickets] = useState(INITIAL_TEAM_QUEUE);
+
+  const [teamTickets, setTeamTickets] = useState([]);
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [assignTarget, setAssignTarget] = useState(null);
 
-  const displayName = user?.fullName || user?.name || user?.username || "Dimas";
+  const displayName =
+    user?.fullName || user?.name || user?.username || "Supervisor";
+
+  const fetchDashboard = useCallback(async () => {
+    try {
+      const res = await ticketApi.getTeamTickets({ page: 1, size: 50 });
+      const ticketList = Array.isArray(res)
+        ? res
+        : res?.content || res?.items || [];
+
+      const approvals = await Promise.all(
+        ticketList.map((t) =>
+          approvalApi.getByTicketId(t.id).catch(() => null),
+        ),
+      );
+
+      const { mappedTickets, pendingApprovals: pending } = mapDashboardData(
+        ticketList,
+        approvals,
+      );
+      setTeamTickets(mappedTickets);
+      setPendingApprovals(pending);
+      setError("");
+    } catch (err) {
+      setError(err?.message || "Failed to load supervisor dashboard.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const res = await ticketApi.getTeamTickets({ page: 1, size: 50 });
+        if (cancelled) return;
+
+        const ticketList = Array.isArray(res)
+          ? res
+          : res?.content || res?.items || [];
+
+        const approvals = await Promise.all(
+          ticketList.map((t) =>
+            approvalApi.getByTicketId(t.id).catch(() => null),
+          ),
+        );
+        if (cancelled) return;
+
+        const { mappedTickets, pendingApprovals: pending } = mapDashboardData(
+          ticketList,
+          approvals,
+        );
+        setTeamTickets(mappedTickets);
+        setPendingApprovals(pending);
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load supervisor dashboard.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openCount = teamTickets.filter((t) => t.status === "OPEN").length;
   const unassignedCount = teamTickets.filter(
     (t) => t.assignee === "Unassigned",
   ).length;
-  const pendingApprovalCount = MOCK_PENDING_APPROVALS.length;
+  const pendingApprovalCount = pendingApprovals.length;
   const inProgressCount = teamTickets.filter(
     (t) => t.status === "IN_PROGRESS",
   ).length;
 
+  const recentTickets = teamTickets.slice(0, 5);
   const formatStat = (value) => String(value).padStart(2, "0");
 
-  const handleConfirmAssign = (agentName) => {
+  const handleConfirmAssign = async (agentUserId) => {
     if (!assignTarget) return;
-    setTeamTickets((prev) =>
-      prev.map((t) =>
-        t.id === assignTarget.id ? { ...t, assignee: agentName } : t,
-      ),
-    );
-    setAssignTarget(null);
+    setActionError("");
+    try {
+      await ticketApi.assignTicket(assignTarget.id, {
+        agentUserId,
+        version: assignTarget.version,
+      });
+      await fetchDashboard();
+      setAssignTarget(null);
+    } catch (err) {
+      if (err?.status === 409) {
+        setActionError(
+          "Ticket was updated by another user. Latest data has been refreshed.",
+        );
+        await fetchDashboard();
+        setAssignTarget(null);
+      } else {
+        setActionError(err?.message || "Failed to assign agent.");
+      }
+    }
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading supervisor dashboard...
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
+      {(error || actionError) && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error || actionError}
+        </StatusBanner>
+      )}
+
       {/* Header Mobile */}
       <div className="flex flex-col gap-1 md:hidden">
         <h1 className="text-page-heading text-text-primary">Dashboard</h1>
@@ -121,7 +222,8 @@ export function SupervisorDashboardPage() {
           </span>
           <h1 className="text-page-heading text-text-primary">Dashboard</h1>
           <p className="text-body text-text-secondary">
-            Monitor tickets, assign work, and review requests for IT Support.
+            Monitor tickets, assign work, and review requests for your support
+            team.
           </p>
         </div>
 
@@ -215,13 +317,13 @@ export function SupervisorDashboardPage() {
           </Link>
         </div>
 
-        {MOCK_PENDING_APPROVALS.length === 0 ? (
+        {pendingApprovals.length === 0 ? (
           <Card className="rounded-surface border border-border bg-surface p-6 text-center text-body text-text-secondary shadow-none">
             No pending approval requests right now.
           </Card>
         ) : (
           <div className="flex flex-col gap-3">
-            {MOCK_PENDING_APPROVALS.map((item) => (
+            {pendingApprovals.slice(0, 3).map((item) => (
               <Card
                 key={item.id}
                 className="flex flex-col gap-4 rounded-surface border border-border bg-surface px-6 py-4 shadow-none sm:flex-row sm:items-center sm:justify-between"
@@ -231,7 +333,7 @@ export function SupervisorDashboardPage() {
                     to={`/approvals/${item.id}`}
                     className="text-xs font-semibold text-primary hover:underline"
                   >
-                    {item.id}
+                    {item.ticketNumber}
                   </Link>
                   <span className="text-base font-semibold text-text-primary">
                     {item.title}
@@ -280,144 +382,152 @@ export function SupervisorDashboardPage() {
 
         <Card className="overflow-hidden rounded-surface border border-border bg-surface shadow-none">
           <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b border-border bg-background/60 hover:bg-background/60">
-                  <TableHead className="px-6 text-xs font-medium text-text-secondary">
-                    Ticket
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Category
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Priority
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Ticket status
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Approval status
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    Assignee
-                  </TableHead>
-                  <TableHead className="text-xs font-medium text-text-secondary">
-                    <span className="inline-flex items-center gap-1">
-                      Created at
-                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    </span>
-                  </TableHead>
-                  <TableHead className="px-6 text-xs font-medium text-text-secondary">
-                    Action
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
+            {recentTickets.length === 0 ? (
+              <div className="px-6 py-12 text-center text-sm text-text-secondary">
+                No tickets found in your support team yet.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-b border-border bg-background/60 hover:bg-background/60">
+                    <TableHead className="px-6 text-xs font-medium text-text-secondary">
+                      Ticket
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Category
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Priority
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Ticket status
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Approval status
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      Assignee
+                    </TableHead>
+                    <TableHead className="text-xs font-medium text-text-secondary">
+                      <span className="inline-flex items-center gap-1">
+                        Created at
+                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </TableHead>
+                    <TableHead className="px-6 text-xs font-medium text-text-secondary">
+                      Action
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
 
-              <TableBody>
-                {teamTickets.map((ticket) => {
-                  const canQuickAssign =
-                    ticket.status === "OPEN" &&
-                    ticket.assignee === "Unassigned" &&
-                    (ticket.approvalStatus === "NOT_REQUIRED" ||
-                      ticket.approvalStatus === "APPROVED");
+                <TableBody>
+                  {recentTickets.map((ticket) => {
+                    const canQuickAssign =
+                      ticket.status === "OPEN" &&
+                      ticket.assignee === "Unassigned" &&
+                      (ticket.approvalStatus === "NOT_REQUIRED" ||
+                        ticket.approvalStatus === "APPROVED");
 
-                  return (
-                    <TableRow
-                      key={ticket.id}
-                      className="border-b border-border transition-colors hover:bg-background/40"
-                    >
-                      <TableCell className="px-6 py-4">
-                        <div className="flex flex-col">
-                          <Link
-                            to={`/tickets/${ticket.id}`}
-                            className="text-xs font-semibold text-primary hover:underline"
-                          >
-                            {ticket.id}
-                          </Link>
-                          <span className="font-medium text-text-primary">
-                            {ticket.title}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-4 text-text-secondary">
-                        {ticket.category}
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={ticket.priority} />
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={ticket.status} />
-                      </TableCell>
-                      <TableCell className="py-4">
-                        <StatusBadge status={ticket.approvalStatus} />
-                      </TableCell>
-                      <TableCell className="py-4 text-text-secondary">
-                        {ticket.assignee}
-                      </TableCell>
-                      <TableCell className="py-4 text-text-secondary">
-                        {ticket.createdAt}
-                      </TableCell>
-                      <TableCell className="px-6 py-4">
-                        <div className="flex flex-col items-start gap-0.5">
-                          <Link
-                            to={`/tickets/${ticket.id}`}
-                            className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-                          >
-                            <span>View</span>
-                            <ArrowRight
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          </Link>
-
-                          {canQuickAssign && (
-                            <button
-                              type="button"
-                              onClick={() => setAssignTarget(ticket)}
-                              className="text-sm font-semibold text-primary hover:underline"
+                    return (
+                      <TableRow
+                        key={ticket.id}
+                        className="border-b border-border transition-colors hover:bg-background/40"
+                      >
+                        <TableCell className="px-6 py-4">
+                          <div className="flex flex-col">
+                            <Link
+                              to={`/tickets/${ticket.id}`}
+                              className="text-xs font-semibold text-primary hover:underline"
                             >
-                              Assign
-                            </button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                              {ticket.ticketNumber}
+                            </Link>
+                            <span className="font-medium text-text-primary">
+                              {ticket.title}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-4 text-text-secondary">
+                          {ticket.category}
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <StatusBadge status={ticket.priority} />
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <StatusBadge status={ticket.status} />
+                        </TableCell>
+                        <TableCell className="py-4">
+                          <StatusBadge status={ticket.approvalStatus} />
+                        </TableCell>
+                        <TableCell className="py-4 text-text-secondary">
+                          {ticket.assignee}
+                        </TableCell>
+                        <TableCell className="py-4 text-text-secondary">
+                          {ticket.createdAt}
+                        </TableCell>
+                        <TableCell className="px-6 py-4">
+                          <div className="flex flex-col items-start gap-0.5">
+                            <Link
+                              to={`/tickets/${ticket.id}`}
+                              className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                            >
+                              <span>View</span>
+                              <ArrowRight
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            </Link>
+
+                            {canQuickAssign && (
+                              <button
+                                type="button"
+                                onClick={() => setAssignTarget(ticket)}
+                                className="text-sm font-semibold text-primary hover:underline"
+                              >
+                                Assign
+                              </button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
           </div>
 
           {/* Footer / Pagination */}
-          <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
-            <span>
-              Showing 1–{teamTickets.length} of {teamTickets.length} tickets
-            </span>
-            <div className="flex items-center gap-3">
-              <span>Rows per page: 10</span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled
-                  aria-label="Previous page"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft font-semibold text-primary">
-                  1
-                </span>
-                <button
-                  type="button"
-                  disabled
-                  aria-label="Next page"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+          {recentTickets.length > 0 && (
+            <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
+              <span>
+                Showing 1–{recentTickets.length} of {teamTickets.length} tickets
+              </span>
+              <div className="flex items-center gap-3">
+                <span>Rows per page: 5</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled
+                    aria-label="Previous page"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary-soft font-semibold text-primary">
+                    1
+                  </span>
+                  <button
+                    type="button"
+                    disabled
+                    aria-label="Next page"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </Card>
       </section>
 
@@ -426,9 +536,10 @@ export function SupervisorDashboardPage() {
         onOpenChange={(open) => {
           if (!open) setAssignTarget(null);
         }}
-        ticketId={assignTarget?.id || ""}
+        ticketId={assignTarget?.ticketNumber || ""}
         ticketTitle={assignTarget?.title || ""}
         supportTeam={assignTarget?.supportTeam || "IT Support"}
+        supportTeamId={assignTarget?.supportTeamId ?? null}
         currentAssignee={assignTarget?.assignee || "Unassigned"}
         onConfirm={handleConfirmAssign}
       />

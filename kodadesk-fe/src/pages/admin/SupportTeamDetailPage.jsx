@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, ChevronLeft, ChevronRight, Info, Plus } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/table";
 import { AppButton } from "@/components/shared/AppButton";
 import { ConfirmActionModal } from "@/components/shared/ConfirmActionModal";
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { apiFetch } from "@/services/api";
 import { SupportTeamFormModal } from "./components/SupportTeamFormModal";
 import { AddTeamMemberModal } from "./components/AddTeamMemberModal";
 import { TeamSummaryCard } from "./components/TeamSummaryCard";
@@ -22,65 +24,283 @@ const ROLE_LABELS = {
   AGENT: "Agent",
 };
 
-// Mock data sementara sesuai screenshot adm-team-detail-&-members.png
-const MOCK_TEAMS_MAP = {
-  "it-support": {
-    id: "it-support",
-    name: "IT Support",
-    description: "Helpdesk for employee IT, hardware and access requests.",
-    active: true,
-    members: [
-      {
-        id: "dimas",
-        name: "Dimas",
-        role: "SUPERVISOR",
-        status: "ACTIVE",
-      },
-      {
-        id: "bayu",
-        name: "Bayu",
-        role: "AGENT",
-        status: "ACTIVE",
-      },
-    ],
-  },
-};
+function extractList(res) {
+  if (Array.isArray(res)) return res;
+  return res?.content || res?.items || res?.data || [];
+}
+
+function normalizeTeam(t) {
+  const active =
+    typeof t.isActive === "boolean"
+      ? t.isActive
+      : typeof t.active === "boolean"
+        ? t.active
+        : String(t.status || "ACTIVE").toUpperCase() === "ACTIVE";
+
+  return {
+    id: t.id,
+    code: t.code || "",
+    name: t.name || "—",
+    description: t.description || "—",
+    active,
+  };
+}
+
+function normalizeMember(m) {
+  const isActive =
+    typeof m.isActive === "boolean"
+      ? m.isActive
+      : typeof m.active === "boolean"
+        ? m.active
+        : String(m.status || "ACTIVE").toUpperCase() === "ACTIVE";
+
+  return {
+    id: m.id,
+    userId: m.userId ?? m.user?.id ?? null,
+    name:
+      m.user?.fullName ||
+      m.userFullName ||
+      m.fullName ||
+      m.name ||
+      m.username ||
+      "—",
+    role: m.teamRole || m.role || "AGENT",
+    status: isActive ? "ACTIVE" : "INACTIVE",
+  };
+}
 
 export function SupportTeamDetailPage() {
   const { id } = useParams();
-  const initialTeam = MOCK_TEAMS_MAP[id] || MOCK_TEAMS_MAP["it-support"];
 
-  const [team, setTeam] = useState({
-    id: initialTeam.id,
-    name: initialTeam.name,
-    description: initialTeam.description,
-    active: initialTeam.active,
-  });
-  const [members, setMembers] = useState(initialTeam.members);
+  const [team, setTeam] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [allUsers, setAllUsers] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
 
   const [editTeamOpen, setEditTeamOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [deactivateTarget, setDeactivateTarget] = useState(null);
 
-  const handleEditTeam = (payload) => {
-    setTeam((prev) => ({
-      ...prev,
-      name: payload.name,
-      description: payload.description,
-      active: payload.active,
-    }));
-    setEditTeamOpen(false);
+  const fetchDetail = useCallback(async () => {
+    try {
+      const [teamRes, membersRes, usersRes] = await Promise.all([
+        apiFetch(`/api/support-teams/${id}`),
+        apiFetch(
+          `/api/support-team-members?supportTeamId=${id}&activeOnly=false`,
+        ),
+        apiFetch("/api/users?page=0&size=100").catch(() => []),
+      ]);
+
+      setTeam(normalizeTeam(teamRes));
+      setMembers(extractList(membersRes).map(normalizeMember));
+      setAllUsers(extractList(usersRes));
+      setError("");
+    } catch (err) {
+      setError(err?.message || "Failed to load support team details.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const [teamRes, membersRes, usersRes] = await Promise.all([
+          apiFetch(`/api/support-teams/${id}`),
+          apiFetch(
+            `/api/support-team-members?supportTeamId=${id}&activeOnly=false`,
+          ),
+          apiFetch("/api/users?page=0&size=100").catch(() => []),
+        ]);
+
+        if (cancelled) return;
+        setTeam(normalizeTeam(teamRes));
+        setMembers(extractList(membersRes).map(normalizeMember));
+        setAllUsers(extractList(usersRes));
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load support team details.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  const eligibleUsers = useMemo(() => {
+    const existingUserIds = new Set(members.map((m) => Number(m.userId)));
+
+    return allUsers
+      .filter((u) => {
+        const isActive =
+          typeof u.isActive === "boolean"
+            ? u.isActive
+            : typeof u.active === "boolean"
+              ? u.active
+              : String(u.status || "ACTIVE").toUpperCase() === "ACTIVE";
+        if (!isActive) return false;
+        if (existingUserIds.has(Number(u.id))) return false;
+
+        const roles = Array.isArray(u.roles)
+          ? u.roles.map((r) =>
+              typeof r === "string" ? r : r?.code || r?.name || "",
+            )
+          : [];
+        return roles.some((r) => r === "AGENT" || r === "SUPERVISOR");
+      })
+      .map((u) => {
+        const roles = Array.isArray(u.roles)
+          ? u.roles.map((r) =>
+              typeof r === "string" ? r : r?.code || r?.name || "",
+            )
+          : [];
+        const teamRole = roles.includes("SUPERVISOR") ? "SUPERVISOR" : "AGENT";
+
+        return {
+          id: u.id,
+          name: u.fullName || u.name || u.username || "—",
+          email: u.email || "",
+          roleLabel: ROLE_LABELS[teamRole] || teamRole,
+          teamRole,
+        };
+      });
+  }, [allUsers, members]);
+
+  const handleEditTeam = async (payload) => {
+    if (!team) return;
+    setIsSubmitting(true);
+    setActionError("");
+
+    try {
+      await apiFetch(`/api/support-teams/${team.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          code: payload.code ?? team.code,
+          name: payload.name,
+          description: payload.description || "",
+        }),
+      });
+
+      if (
+        typeof payload.active === "boolean" &&
+        payload.active !== team.active
+      ) {
+        const statusPath = payload.active ? "activate" : "deactivate";
+        await apiFetch(`/api/support-teams/${team.id}/${statusPath}`, {
+          method: "PATCH",
+        });
+      }
+
+      await fetchDetail();
+      setEditTeamOpen(false);
+    } catch (err) {
+      setActionError(err?.message || "Failed to update support team.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleConfirmDeactivateMember = () => {
-    if (!deactivateTarget) return;
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === deactivateTarget.id ? { ...m, status: "INACTIVE" } : m,
-      ),
+  const handleAddMember = async (selectedUserId) => {
+    if (!team || !selectedUserId) return;
+    const selectedUser = eligibleUsers.find(
+      (u) => Number(u.id) === Number(selectedUserId),
     );
-    setDeactivateTarget(null);
+
+    setIsSubmitting(true);
+    setActionError("");
+
+    try {
+      await apiFetch("/api/support-team-members", {
+        method: "POST",
+        body: JSON.stringify({
+          supportTeamId: Number(team.id),
+          userId: Number(selectedUserId),
+          teamRole: selectedUser?.teamRole || "AGENT",
+        }),
+      });
+
+      await fetchDetail();
+      setAddMemberOpen(false);
+    } catch (err) {
+      setActionError(err?.message || "Failed to add team member.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  const handleConfirmDeactivateMember = async () => {
+    if (!deactivateTarget) return;
+    setIsSubmitting(true);
+    setActionError("");
+
+    try {
+      await apiFetch(
+        `/api/support-team-members/${deactivateTarget.id}/deactivate`,
+        {
+          method: "PATCH",
+        },
+      );
+      await fetchDetail();
+      setDeactivateTarget(null);
+    } catch (err) {
+      setActionError(err?.message || "Failed to deactivate member.");
+      setDeactivateTarget(null);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleActivateMember = async (member) => {
+    setIsSubmitting(true);
+    setActionError("");
+
+    try {
+      await apiFetch(`/api/support-team-members/${member.id}/activate`, {
+        method: "PATCH",
+      });
+      await fetchDetail();
+    } catch (err) {
+      setActionError(err?.message || "Failed to activate member.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading support team details...
+      </div>
+    );
+  }
+
+  if (!team) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Link
+          to="/admin/support-teams"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Back to Support Teams</span>
+        </Link>
+        <StatusBanner variant="error" className="flex w-full">
+          {error || "Support team not found."}
+        </StatusBanner>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -95,6 +315,12 @@ export function SupportTeamDetailPage() {
         </Link>
       </div>
 
+      {(error || actionError) && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error || actionError}
+        </StatusBanner>
+      )}
+
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
@@ -104,6 +330,7 @@ export function SupportTeamDetailPage() {
 
         <AppButton
           variant="secondary"
+          disabled={isSubmitting}
           onClick={() => setEditTeamOpen(true)}
           className="w-full sm:w-auto"
         >
@@ -125,6 +352,7 @@ export function SupportTeamDetailPage() {
 
         <AppButton
           variant="primary"
+          disabled={isSubmitting}
           onClick={() => setAddMemberOpen(true)}
           className="w-full sm:w-auto"
         >
@@ -157,7 +385,7 @@ export function SupportTeamDetailPage() {
             <TableBody>
               {members.map((member) => {
                 const isActive = member.status === "ACTIVE";
-                const initial = member.name.charAt(0).toUpperCase();
+                const initial = (member.name || "M").charAt(0).toUpperCase();
 
                 return (
                   <TableRow
@@ -202,20 +430,37 @@ export function SupportTeamDetailPage() {
                       {isActive ? (
                         <button
                           type="button"
+                          disabled={isSubmitting}
                           onClick={() => setDeactivateTarget(member)}
-                          className="text-sm font-semibold text-primary hover:underline"
+                          className="text-sm font-semibold text-primary hover:underline disabled:opacity-50"
                         >
                           Deactivate
                         </button>
                       ) : (
-                        <span className="text-xs text-text-secondary">
-                          Deactivated
-                        </span>
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => handleActivateMember(member)}
+                          className="text-sm font-semibold text-emerald-700 hover:underline disabled:opacity-50"
+                        >
+                          Activate
+                        </button>
                       )}
                     </TableCell>
                   </TableRow>
                 );
               })}
+
+              {members.length === 0 && (
+                <TableRow>
+                  <TableCell
+                    colSpan={4}
+                    className="py-10 text-center text-sm text-text-secondary"
+                  >
+                    No members assigned to this support team yet.
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </div>
@@ -223,8 +468,11 @@ export function SupportTeamDetailPage() {
         {/* Footer / Pagination */}
         <div className="flex flex-col items-center justify-between gap-3 px-6 py-4 text-xs text-text-secondary sm:flex-row">
           <span>
-            Showing 1–{members.length} of {members.length}{" "}
-            {members.length === 1 ? "member" : "members"}
+            {members.length === 0
+              ? "Showing 0 members"
+              : `Showing 1–${members.length} of ${members.length} ${
+                  members.length === 1 ? "member" : "members"
+                }`}
           </span>
           <div className="flex items-center gap-3">
             <span>Rows: 10</span>
@@ -267,7 +515,9 @@ export function SupportTeamDetailPage() {
         open={addMemberOpen}
         onOpenChange={setAddMemberOpen}
         teamName={team.name}
-        eligibleUsers={[]}
+        eligibleUsers={eligibleUsers}
+        isLoading={isSubmitting}
+        onConfirm={handleAddMember}
       />
 
       {/* Modal: Deactivate Membership */}
@@ -279,7 +529,9 @@ export function SupportTeamDetailPage() {
         title="Deactivate membership?"
         description={`The user will no longer receive new assignments for ${team.name}.`}
         cancelLabel="Cancel"
-        confirmLabel="Deactivate Membership"
+        confirmLabel={
+          isSubmitting ? "Deactivating..." : "Deactivate Membership"
+        }
         confirmVariant="primary"
         onConfirm={handleConfirmDeactivateMember}
       >

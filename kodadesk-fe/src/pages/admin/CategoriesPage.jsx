@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -17,13 +17,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AppButton } from "@/components/shared/AppButton";
+import { StatusBanner } from "@/components/shared/StatusBanner";
+import { apiFetch } from "@/services/api";
 import { cn } from "@/lib/utils";
 import { CategoryFormModal } from "./components/CategoryFormModal";
-
-const TEAM_OPTIONS = [
-  { label: "All teams", value: "ALL" },
-  { label: "IT Support", value: "IT Support" },
-];
 
 const APPROVAL_OPTIONS = [
   { label: "Any", value: "ALL" },
@@ -37,37 +34,59 @@ const STATUS_OPTIONS = [
   { label: "Inactive", value: "INACTIVE" },
 ];
 
-// Mock data sementara sesuai screenshot adm-categories.png
-// Nanti tinggal diganti fetch GET /api/admin/categories
-const INITIAL_CATEGORIES = [
-  {
-    id: "hardware-repair",
-    name: "Hardware Repair",
-    description: "Issues related to laptops, monitors, and peripherals.",
-    supportTeam: "IT Support",
-    requiresApproval: false,
-    active: true,
-  },
-  {
-    id: "access-request",
-    name: "Access Request",
-    description: "Requests for access to internal systems.",
-    supportTeam: "IT Support",
-    requiresApproval: true,
-    active: true,
-  },
-  {
-    id: "asset-request",
-    name: "Asset Request",
-    description: "Requests for new hardware or equipment.",
-    supportTeam: "IT Support",
-    requiresApproval: true,
-    active: true,
-  },
-];
+function extractList(res) {
+  if (Array.isArray(res)) return res;
+  return res?.content || res?.items || res?.data || [];
+}
+
+function generateCategoryCode(name) {
+  return String(name || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function normalizeCategory(c) {
+  const active =
+    typeof c.isActive === "boolean"
+      ? c.isActive
+      : typeof c.active === "boolean"
+        ? c.active
+        : String(c.status || "ACTIVE").toUpperCase() === "ACTIVE";
+
+  return {
+    id: c.id,
+    code: c.code || "",
+    name: c.name || "—",
+    description: c.description || "",
+    supportTeamId:
+      c.supportTeamId ??
+      c.defaultSupportTeamId ??
+      c.supportTeam?.id ??
+      c.defaultSupportTeam?.id ??
+      null,
+    supportTeam:
+      c.supportTeamName ||
+      c.defaultSupportTeamName ||
+      c.supportTeam?.name ||
+      c.defaultSupportTeam?.name ||
+      (typeof c.supportTeam === "string" ? c.supportTeam : "—"),
+    requiresApproval: Boolean(
+      c.requiresApproval ?? c.approvalRequired ?? false,
+    ),
+    active,
+  };
+}
 
 export function CategoriesPage() {
-  const [categories, setCategories] = useState(INITIAL_CATEGORIES);
+  const [categories, setCategories] = useState([]);
+  const [teams, setTeams] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+
   const [searchQuery, setSearchQuery] = useState("");
   const [teamFilter, setTeamFilter] = useState("ALL");
   const [approvalFilter, setApprovalFilter] = useState("ALL");
@@ -76,6 +95,67 @@ export function CategoriesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [successBanner, setSuccessBanner] = useState(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [categoriesRes, teamsRes] = await Promise.all([
+        apiFetch("/api/categories"),
+        apiFetch("/api/support-teams"),
+      ]);
+
+      setCategories(extractList(categoriesRes).map(normalizeCategory));
+      setTeams(extractList(teamsRes));
+      setError("");
+    } catch (err) {
+      setError(err?.message || "Failed to load categories.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const [categoriesRes, teamsRes] = await Promise.all([
+          apiFetch("/api/categories"),
+          apiFetch("/api/support-teams"),
+        ]);
+
+        if (cancelled) return;
+        setCategories(extractList(categoriesRes).map(normalizeCategory));
+        setTeams(extractList(teamsRes));
+        setError("");
+      } catch (err) {
+        if (!cancelled) {
+          setError(err?.message || "Failed to load categories.");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const teamOptions = useMemo(() => {
+    const names = new Set();
+    teams.forEach((t) => {
+      if (t?.name) names.add(t.name);
+    });
+    categories.forEach((c) => {
+      if (c.supportTeam && c.supportTeam !== "—") names.add(c.supportTeam);
+    });
+
+    return [
+      { label: "All teams", value: "ALL" },
+      ...Array.from(names).map((name) => ({ label: name, value: name })),
+    ];
+  }, [teams, categories]);
 
   const filteredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -96,7 +176,11 @@ export function CategoriesPage() {
       if (statusFilter === "INACTIVE" && cat.active) {
         return false;
       }
-      if (q && !cat.name.toLowerCase().includes(q)) {
+      if (
+        q &&
+        !String(cat.name).toLowerCase().includes(q) &&
+        !String(cat.description).toLowerCase().includes(q)
+      ) {
         return false;
       }
       return true;
@@ -120,40 +204,90 @@ export function CategoriesPage() {
     setModalOpen(true);
   };
 
-  const handleSubmitCategory = (payload) => {
-    if (payload.id) {
-      // Edit mode
-      setCategories((prev) =>
-        prev.map((cat) =>
-          cat.id === payload.id ? { ...cat, ...payload } : cat,
-        ),
+  const handleSubmitCategory = async (payload) => {
+    setIsSubmitting(true);
+    setActionError("");
+    setSuccessBanner(null);
+
+    try {
+      const matchedTeam = teams.find(
+        (t) =>
+          Number(t.id) === Number(payload.supportTeamId) ||
+          t.name === payload.supportTeam,
       );
-      setSuccessBanner({
-        title: "Category saved",
-        mobileMessage: "Changes apply to new tickets only.",
-        message: payload.requiresApproval
-          ? `${payload.name} requires approval for new tickets. Existing approvals are unchanged.`
-          : `${payload.name} does not require approval for new tickets. Existing approvals are unchanged.`,
-      });
-    } else {
-      // Create mode
-      const newCategory = {
-        ...payload,
-        id: `${payload.name.toLowerCase().replace(/\s+/g, "-")}-${Date.now()}`,
+      const supportTeamId =
+        matchedTeam?.id ?? payload.supportTeamId ?? teams[0]?.id ?? null;
+
+      if (!supportTeamId) {
+        setActionError("Please select a valid support team.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      const body = {
+        code: payload.code?.trim() || generateCategoryCode(payload.name),
+        name: payload.name,
+        description: payload.description || "",
+        supportTeamId: Number(supportTeamId),
+        requiresApproval: Boolean(payload.requiresApproval),
+        active: payload.active ?? true,
       };
-      setCategories((prev) => [...prev, newCategory]);
-      setSuccessBanner({
-        title: "Category created",
-        mobileMessage: "Changes apply to new tickets only.",
-        message: `${payload.name} has been added to ${payload.supportTeam}.`,
-      });
+
+      if (payload.id) {
+        await apiFetch(`/api/categories/${payload.id}`, {
+          method: "PUT",
+          body: JSON.stringify(body),
+        });
+
+        await fetchData();
+        setSuccessBanner({
+          title: "Category saved",
+          mobileMessage: "Changes apply to new tickets only.",
+          message: payload.requiresApproval
+            ? `${payload.name} requires approval for new tickets. Existing approvals are unchanged.`
+            : `${payload.name} does not require approval for new tickets. Existing approvals are unchanged.`,
+        });
+      } else {
+        await apiFetch("/api/categories", {
+          method: "POST",
+          body: JSON.stringify(body),
+        });
+
+        await fetchData();
+        setSuccessBanner({
+          title: "Category created",
+          mobileMessage: "Changes apply to new tickets only.",
+          message: `${payload.name} has been added to ${
+            matchedTeam?.name || payload.supportTeam || "the support team"
+          }.`,
+        });
+      }
+
+      setModalOpen(false);
+      setEditingCategory(null);
+    } catch (err) {
+      setActionError(err?.message || "Failed to save category.");
+    } finally {
+      setIsSubmitting(false);
     }
-    setModalOpen(false);
-    setEditingCategory(null);
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading categories...
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5 md:gap-6">
+      {(error || actionError) && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error || actionError}
+        </StatusBanner>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
@@ -170,8 +304,9 @@ export function CategoriesPage() {
 
         <AppButton
           variant="primary"
+          disabled={isSubmitting}
           onClick={handleOpenCreate}
-          className="w-full sm:w-auto "
+          className="w-full sm:w-auto"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Create Category</span>
@@ -238,7 +373,7 @@ export function CategoriesPage() {
               onChange={(e) => setTeamFilter(e.target.value)}
               className="h-10 w-full appearance-none rounded-control border border-border bg-surface pr-9 pl-3.5 text-sm text-text-primary outline-none transition-colors focus:border-primary"
             >
-              {TEAM_OPTIONS.map((opt) => (
+              {teamOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
@@ -481,6 +616,8 @@ export function CategoriesPage() {
           if (!open) setEditingCategory(null);
         }}
         initialData={editingCategory}
+        teams={teams}
+        isLoading={isSubmitting}
         onSubmit={handleSubmitCategory}
       />
     </div>

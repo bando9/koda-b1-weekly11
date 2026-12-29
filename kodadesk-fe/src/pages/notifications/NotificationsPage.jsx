@@ -1,13 +1,20 @@
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { AppButton } from "@/components/shared/AppButton";
+import { StatusBanner } from "@/components/shared/StatusBanner";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { NotificationRow } from "./components/NotificationRow";
 import { cn } from "@/lib/utils";
 
 export function NotificationsPage() {
-  const { notifications, unreadCount, markAsRead, markAllAsRead } =
-    useNotifications();
+  const {
+    notifications,
+    unreadCount,
+    isLoading,
+    error,
+    markAsRead,
+    markAllAsRead,
+  } = useNotifications();
   const [activeTab, setActiveTab] = useState("ALL");
 
   const filteredNotifications = useMemo(() => {
@@ -20,8 +27,22 @@ export function NotificationsPage() {
   const hasAnyNotifications = notifications.length > 0;
   const isUnreadEmpty = activeTab === "UNREAD" && unreadCount === 0;
 
+  if (isLoading) {
+    return (
+      <div className="flex min-h-75 items-center justify-center text-sm text-text-secondary">
+        Loading notifications...
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-5 md:gap-6">
+      {error && (
+        <StatusBanner variant="error" className="flex w-full">
+          {error}
+        </StatusBanner>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">

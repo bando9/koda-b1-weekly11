@@ -25,8 +25,12 @@ export function AddTeamMemberModal({
     if (!q) return eligibleUsers;
     return eligibleUsers.filter(
       (u) =>
-        u.name.toLowerCase().includes(q) ||
-        (u.email && u.email.toLowerCase().includes(q)),
+        String(u.name || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(u.email || "")
+          .toLowerCase()
+          .includes(q),
     );
   }, [eligibleUsers, searchQuery]);
 
@@ -40,7 +44,7 @@ export function AddTeamMemberModal({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!selectedUserId) return;
+    if (!selectedUserId || isLoading) return;
     onConfirm?.(selectedUserId);
     handleOpenChange(false);
   };
@@ -96,7 +100,7 @@ export function AddTeamMemberModal({
           </div>
 
           {/* Empty State Callout / List User */}
-          <div className="mt-4 flex flex-col gap-2">
+          <div className="mt-4 flex max-h-64 flex-col gap-2 overflow-y-auto">
             {filteredUsers.length === 0 ? (
               <div className="flex items-start gap-3 rounded-control bg-primary-soft/60 px-4 py-3.5">
                 <Info
@@ -105,17 +109,22 @@ export function AddTeamMemberModal({
                 />
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-semibold text-primary">
-                    No eligible users in this snapshot
+                    {eligibleUsers.length === 0
+                      ? "No eligible users in this snapshot"
+                      : "No matching users found"}
                   </span>
                   <span className="text-xs leading-relaxed text-primary/90">
-                    The available agents and supervisors are already members of{" "}
-                    {teamName}.
+                    {eligibleUsers.length === 0
+                      ? `The available agents and supervisors are already members of ${teamName}.`
+                      : "Try a different name or email keyword."}
                   </span>
                 </div>
               </div>
             ) : (
               filteredUsers.map((user) => {
                 const isSelected = selectedUserId === user.id;
+                const initial = (user.name || "U").charAt(0).toUpperCase();
+
                 return (
                   <button
                     key={user.id}
@@ -130,14 +139,15 @@ export function AddTeamMemberModal({
                   >
                     <div className="flex items-center gap-3">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
-                        {user.name.charAt(0).toUpperCase()}
+                        {initial}
                       </span>
                       <div className="flex flex-col">
                         <span className="text-sm font-semibold text-text-primary">
                           {user.name}
                         </span>
                         <span className="text-xs text-text-secondary">
-                          {user.roleLabel || "Agent"} · {user.email}
+                          {user.roleLabel || "Agent"}
+                          {user.email ? ` · ${user.email}` : ""}
                         </span>
                       </div>
                     </div>
@@ -160,7 +170,7 @@ export function AddTeamMemberModal({
             <AppButton
               type="submit"
               variant="primary"
-              disabled={!selectedUserId}
+              disabled={!selectedUserId || isLoading}
               isLoading={isLoading}
             >
               Add Member
